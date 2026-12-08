@@ -257,12 +257,12 @@ function retryableAfter(err: unknown): Retryable | null {
 export class GeminiExhausted extends Error {}
 
 /** Above this many input tokens a request goes to the large-budget models first.
- *  Gemma's budget is 16K input tokens per model per key per minute; Flash-Lite's
- *  is 250K (AI Studio, 2026-09-09). 8K is half a Gemma-minute. */
+ *  Gemma's budget is 16K input tokens per model per key per minute; every Gemini
+ *  model's is 250K (AI Studio, 2026-12-08). 8K is half a Gemma-minute. */
 const BIG_PROMPT_TOKENS = Number(process.env.GEMINI_BIG_PROMPT_TOKENS ?? 8_000);
 /** The models whose per-minute token budget is in the hundreds of thousands. */
-function isBigBudget(model: string): boolean {
-  return /flash/i.test(model);
+export function isBigBudget(model: string): boolean {
+  return !/gemma/i.test(model);
 }
 /** Four characters per token is the working estimate everywhere in this repo. */
 export function estimateTokens(text: string): number {

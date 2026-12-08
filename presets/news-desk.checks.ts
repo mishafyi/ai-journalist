@@ -1199,8 +1199,8 @@ async function auditChecks(): Promise<void> {
       },
     },
   });
-  ok("the Audit runs on the Flash models only, cool",
-    seen.model === AUDIT_MODEL && AUDIT_MODEL.split(",")[0] === "gemini-3.8-flash" && !/lite|gemma/.test(AUDIT_MODEL) && seen.temperature === AUDIT_TEMPERATURE && AUDIT_TEMPERATURE === 0.3,
+  ok("the Audit runs on the premium models only, Gemini 4 Hydrogen first, cool",
+    seen.model === AUDIT_MODEL && AUDIT_MODEL.split(",")[0] === "gemini-4-hydrogen" && !/lite|gemma/.test(AUDIT_MODEL) && seen.temperature === AUDIT_TEMPERATURE && AUDIT_TEMPERATURE === 0.3,
     `${seen.model} @ ${seen.temperature}`);
   ok("the Audit reads its rules and the readability rules from their files",
     seen.prompt.startsWith("Audit this column for publication.") && seen.prompt.includes(readRules("audit")) && seen.prompt.includes(READABILITY_RULES) && READABILITY_RULES.startsWith("1. "),

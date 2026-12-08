@@ -564,12 +564,13 @@ export async function composeAuthorVersion(args: {
   throw new Error(`author version (${persona.name}) failed the contract after ${args.maxAttempts} attempts: ${lastFailures.join(" | ")}`);
 }
 
-/** The Audit is the last read before print and always runs on the
- *  Flash models, the strongest free tier (20 requests a day per key each), in
- *  this order on every key and never on Flash-Lite or Gemma (operator,
- *  2026-09-19: "final pass with expensive LLM"). With every Flash model spent
- *  the call throws and the column prints as written. */
-export const AUDIT_MODEL = "gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3-flash-preview";
+/** The Audit is the last read before print and always runs on the premium
+ *  models, the strongest free tier (20 requests a day per key each): Gemini 4
+ *  Hydrogen, then the Flash models, in this order on every key and never on
+ *  Flash-Lite or Gemma (operator, 2026-09-19: "final pass with expensive LLM";
+ *  Hydrogen first, 2026-12-08). With every one spent the call throws and the
+ *  column prints as written. */
+export const AUDIT_MODEL = "gemini-4-hydrogen,gemini-3.8-flash,gemini-3.6-flash,gemini-3-flash-preview";
 /** Cool: the Audit fixes what fails and invents nothing. */
 export const AUDIT_TEMPERATURE = 0.3;
 

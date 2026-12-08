@@ -9,7 +9,7 @@
  * is decided entirely there. Driving it through the SDK would test Google's
  * mood and the SDK's constructor, neither of which is ours.
  */
-import { createRotation, FREE_MODELS, SERVER_ERROR_RETRY, untilPacificMidnight } from "./gemini-llm";
+import { createRotation, FREE_MODELS, isBigBudget, SERVER_ERROR_RETRY, untilPacificMidnight } from "./gemini-llm";
 process.env.GEMINI_RING_START = "0"; // the checks reason about "the next key" from key 1
 import { describeError } from "./trace";
 
@@ -319,6 +319,10 @@ async function main(): Promise<void> {
   }
   ok("consecutive calls start on different keys, spreading the daily count",
     new Set(starts).size === 4, starts.join(","));
+
+  ok("only Gemma has the small token budget, so a big prompt keeps Gemini 4 Hydrogen ahead",
+    isBigBudget("gemini-4-hydrogen") && isBigBudget("gemini-3.8-flash") && !isBigBudget("gemma-4-31b-it"),
+    `hydrogen=${isBigBudget("gemini-4-hydrogen")} flash=${isBigBudget("gemini-3.8-flash")} gemma=${isBigBudget("gemma-4-31b-it")}`);
 
   process.stdout.write(failures ? `\n${failures} FAILED\n` : "\ngemini-llm checks: all green\n");
   if (failures) process.exit(1);
