@@ -78,6 +78,7 @@ export function createGeminiEmbedder(cfg: GeminiEmbedderConfig): Embedder {
   if (cfg.models.length === 0) throw new Error("gemini embed: no models configured");
   const ring = cfg.apiKeys.map((apiKey) => new GoogleGenAI({
     apiKey,
+    apiVersion: "v1beta", // as the LLM client: the SDK defaults to v1 since 3.0
     httpOptions: { timeout: 120_000, retryOptions: SERVER_ERROR_RETRY },
   }));
   const rotate = createRotation(cfg.models, ring.length, dayLedger(process.env.GEMINI_DAY_LEDGER, cfg.apiKeys, () => Date.now()), cfg.log);

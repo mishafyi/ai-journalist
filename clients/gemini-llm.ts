@@ -18,7 +18,7 @@
  */
 import { createHash } from "node:crypto";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
-import { GoogleGenAI } from "@google/genai";
+import { ApiError, GoogleGenAI } from "@google/genai";
 import type { HttpRetryOptions } from "@google/genai";
 import { z } from "zod";
 import type { ZodType } from "zod";
@@ -126,23 +126,6 @@ interface Retryable {
  * The cooldown for one is deliberately short: the model and key are not at
  * fault, so shunning them for 30s would be punishing the wrong thing.
  */
-/**
- * The error as EVIDENCE — message and cause chain, with the V8 stack frames
- * taken out.
- *
- * The frames are not evidence about the failure, and matching them was a bug
- * with teeth: every awaited SDK rejection carries
- * `at process.processTicksAndRejections (node:internal/process/task_queues)`,
- * which matches /INTERNAL/i, so the 500 branch below swallowed EVERY later
- * case. A revoked key was classified "transport failure" and parked for 5
- * seconds instead of an hour — re-probed a dozen times a minute to be told
- * the same thing, which is precisely what the dead-key branch exists to stop.
- * Confirmed against a live 401 on 2026-09-08.
- */
-function evidence(err: unknown): string {
-  return describeError(err).replace(/\n\s+at .*/g, "");
-}
-
 /** Milliseconds from `nowMs` to the next midnight Pacific, when
  *  requests-per-day quotas reset (https://ai.google.dev/gemini-api/docs/rate-limits).
  *  On the two DST days it is an hour off either way; a pair parked an hour
@@ -163,59 +146,64 @@ export function untilPacificMidnight(nowMs: number): number {
   return (86_400 - (at.hour * 3600 + at.minute * 60 + at.second)) * 1000;
 }
 
+/** Google's documented error details (google.rpc), read by their `@type`. */
+const QUOTA_FAILURE = "type.googleapis.com/google.rpc.QuotaFailure";
+const RETRY_INFO = "type.googleapis.com/google.rpc.RetryInfo";
+const ERROR_INFO = "type.googleapis.com/google.rpc.ErrorInfo";
+const GoogleErrorBody = z.looseObject({
+  error: z
+    .looseObject({
+      details: z
+        .array(
+          z.looseObject({
+            "@type": z.string().optional(),
+            retryDelay: z.string().optional(),
+            reason: z.string().optional(),
+            violations: z.array(z.looseObject({ quotaId: z.string().optional() })).optional(),
+          }),
+        )
+        .optional(),
+    })
+    .optional(),
+});
+/** Node's network error codes, on a failed fetch's `cause`. */
+const NETWORK_CODES = new Set([
+  "ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "ENOTFOUND", "EAI_AGAIN", "EPIPE",
+  "UND_ERR_SOCKET", "UND_ERR_CLOSED", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT",
+]);
+
+/**
+ * Why a failure is worth trying elsewhere, and how long to rest that model on
+ * that key — read from the SDK's ApiError (its HTTP `status`, and Google's
+ * error body, google.rpc.Status, which the SDK passes as the message's JSON)
+ * or from Node's network errors. Anything else is not Google's answer and is
+ * thrown. Mirrored in lorien-times `scripts/gemini.mjs`.
+ */
 function retryableAfter(err: unknown): Retryable | null {
-  // The whole chain: the socket codes below live on the CAUSE, never on the
-  // `fetch failed` wrapper, so matching the top-level message alone would make
-  // every pattern except "fetch failed" unreachable.
-  const text = evidence(err);
-  // A spent DAY names a different quota from a spent minute, and it still says
-  // "retry in 18s" — obeyed, a used-up pair was asked again every few seconds
-  // all day. Read on the free tier 2026-09-19: the minute is
-  // `GenerateRequestsPerMinutePerProjectPerModel-FreeTier` (limit 5, retry
-  // 24s), the day `GenerateRequestsPerDayPerProjectPerModel-FreeTier` (limit
-  // 20, retry 18s). The day's pair is skipped until midnight Pacific for the
-  // rest of this process; the next run asks again.
-  if (/PerDay/.test(text))
-    return { waitMs: untilPacificMidnight(Date.now()), reason: "daily limit" };
-  const asked = text.match(/"retryDelay":\s*"(\d+)s"/);
-  if (asked !== null)
-    return { waitMs: Number(asked[1]) * 1000, reason: "rate-limited" };
-  if (/"code":\s*429|RESOURCE_EXHAUSTED/.test(text))
-    return { waitMs: 30_000, reason: "rate-limited" };
-  if (/"code":\s*503|high demand|UNAVAILABLE/.test(text))
-    return { waitMs: 10_000, reason: "rate-limited" };
-  // A 500 INTERNAL is Google's side falling over, not our request being wrong.
-  // It reads like a fault and is not one: on 2026-09-08 it ended 254 runs in a
-  // day — the desk published once, at 04:12, and spent the rest of the day
-  // dying mid-column on "Internal error encountered". The next model answers
-  // it, which is the same remedy as for a dropped socket, so it gets
-  // the same short cooldown rather than taking the run down.
-  if (
-    /"code":\s*50[024]|INTERNAL|Internal error encountered|Bad Gateway|Gateway Time/i.test(
-      text,
-    )
-  ) {
-    return { waitMs: 5_000, reason: "server error" };
+  if (err instanceof ApiError) {
+    const details = err.message.startsWith("{") ? (GoogleErrorBody.parse(JSON.parse(err.message)).error?.details ?? []) : [];
+    const of = (type: string): typeof details => details.filter((d) => d["@type"] === type);
+    if (err.status === 429) {
+      // A spent DAY names a different quota from a spent minute, and still
+      // says "retry in 18s"; obeyed, a used-up pair was asked again all day.
+      if (of(QUOTA_FAILURE).some((d) => (d.violations ?? []).some((v) => /PerDay/.test(v.quotaId ?? "")))) {
+        return { waitMs: untilPacificMidnight(Date.now()), reason: "daily limit" };
+      }
+      const delay = of(RETRY_INFO)[0]?.retryDelay;
+      return { waitMs: delay === undefined ? 30_000 : Math.ceil(Number.parseFloat(delay) * 1000), reason: "rate-limited" };
+    }
+    if (err.status === 503) return { waitMs: 10_000, reason: "rate-limited" };
+    if (err.status === 500 || err.status === 502 || err.status === 504) return { waitMs: 5_000, reason: "server error" };
+    if (err.status === 401 || err.status === 403 || of(ERROR_INFO).some((d) => d.reason === "API_KEY_INVALID")) {
+      return { waitMs: 60 * 60_000, reason: "dead key" };
+    }
+    return null;
   }
-  if (
-    /fetch failed|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up|terminated|other side closed|timed? ?out|AbortError|The operation was aborted/i.test(
-      text,
-    )
-  ) {
+  if (err instanceof Error && (err.name === "AbortError" || err.name === "TimeoutError")) {
     return { waitMs: 2_000, reason: "transport failure" };
   }
-  // A DEAD KEY IS THE RING'S PROBLEM, NOT THE REQUEST'S. Keys get revoked and
-  // projects get disabled independently of anything the caller did (2026-09-05:
-  // 4 of 12 keys went 401 "The bound service account is deleted or
-  // disabled"). It is named apart from a rate limit, and the rotation stops on
-  // it rather than move to another key (owner, 2026-12-09): GeminiKeyDead.
-  if (
-    /"code":\s*40[13]|API_KEY_INVALID|API key not valid|bound service account is (?:deleted|disabled)|PERMISSION_DENIED|UNAUTHENTICATED/i.test(
-      text,
-    )
-  ) {
-    return { waitMs: 60 * 60_000, reason: "dead key" };
-  }
+  const code = err instanceof TypeError && err.cause instanceof Error && "code" in err.cause ? err.cause.code : undefined;
+  if (typeof code === "string" && NETWORK_CODES.has(code)) return { waitMs: 2_000, reason: "transport failure" };
   return null;
 }
 
@@ -468,6 +456,9 @@ export function createGeminiLlm(cfg: GeminiLlmConfig): LlmClient {
     (apiKey) =>
       new GoogleGenAI({
         apiKey,
+        // v1beta, not the SDK's v1 default since 3.0: the preview models and
+        // JSON-schema output are served there.
+        apiVersion: "v1beta",
         httpOptions: {
           timeout: REQUEST_TIMEOUT_MS,
           retryOptions: SERVER_ERROR_RETRY,

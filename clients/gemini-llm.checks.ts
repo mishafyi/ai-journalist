@@ -10,9 +10,10 @@
  * mood and the SDK's constructor, neither of which is ours.
  */
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { ApiError } from "@google/genai";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createRotation, dayLedger, FREE_MODELS, GeminiDaySpent, GeminiExhausted, GeminiKeyDead, isBigBudget, SERVER_ERROR_RETRY, untilPacificMidnight } from "./gemini-llm";
+import { createGeminiLlm, createRotation, dayLedger, FREE_MODELS, GeminiDaySpent, GeminiExhausted, GeminiKeyDead, isBigBudget, SERVER_ERROR_RETRY, untilPacificMidnight } from "./gemini-llm";
 import type { DayLedger } from "./gemini-llm";
 import { describeError } from "./trace";
 
@@ -28,14 +29,20 @@ const ok = (name: string, cond: boolean, detail: string): void => {
 /** A day ledger of `n` keys for this process only, as with no GEMINI_DAY_LEDGER. */
 const fresh = (n: number): DayLedger => dayLedger(undefined, Array.from({ length: n }, (_, i) => `key-${i}`), () => Date.now());
 
+/** What the SDK throws for a non-OK answer: ApiError, the HTTP status on
+ *  `status`, Google's error body (google.rpc.Status) as the message's JSON. */
+const apiError = (status: number, error: Record<string, unknown>): ApiError => new ApiError({ message: JSON.stringify({ error }), status });
+const RETRY_INFO = "type.googleapis.com/google.rpc.RetryInfo";
+const QUOTA_FAILURE = "type.googleapis.com/google.rpc.QuotaFailure";
+
 /** A 429 shaped like the one the free tier actually returns. */
-const rateLimited = (seconds: number): Error =>
-  new Error(`{"error":{"code":429,"message":"Quota exceeded","status":"RESOURCE_EXHAUSTED","details":[{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"${seconds}s"}]}}`);
+const rateLimited = (seconds: number): ApiError =>
+  apiError(429, { code: 429, message: "Quota exceeded", status: "RESOURCE_EXHAUSTED", details: [{ "@type": RETRY_INFO, retryDelay: `${seconds}s` }] });
 
 /** The Flash models' two limits as Google sends them (captured 2026-09-19 on
  *  gemini-3-flash): both 429 with a short retryDelay; only the quotaId differs. */
-const perMinute = new Error('{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","details":[{"@type":"type.googleapis.com/google.rpc.QuotaFailure","violations":[{"quotaId":"GenerateRequestsPerMinutePerProjectPerModel-FreeTier","quotaValue":"5"}]},{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"24s"}]}}');
-const perDay = new Error('{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","details":[{"@type":"type.googleapis.com/google.rpc.QuotaFailure","violations":[{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier","quotaValue":"20"}]},{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"18s"}]}}');
+const perMinute = apiError(429, { code: 429, status: "RESOURCE_EXHAUSTED", details: [{ "@type": QUOTA_FAILURE, violations: [{ quotaId: "GenerateRequestsPerMinutePerProjectPerModel-FreeTier", quotaValue: "5" }] }, { "@type": RETRY_INFO, retryDelay: "24s" }] });
+const perDay = apiError(429, { code: 429, status: "RESOURCE_EXHAUSTED", details: [{ "@type": QUOTA_FAILURE, violations: [{ quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier", quotaValue: "20" }] }, { "@type": RETRY_INFO, retryDelay: "18s" }] });
 
 async function limitChecks(): Promise<void> {
   ok("03:00 PDT is 21 hours before the daily reset",
@@ -108,7 +115,7 @@ async function main(): Promise<void> {
   let raised = "";
   await createRotation(models, 1, fresh(1))("complete", undefined, async (m) => {
     asked.push(m);
-    throw new Error("400 INVALID_ARGUMENT: schema is malformed");
+    throw apiError(400, { code: 400, message: "schema is malformed", status: "INVALID_ARGUMENT" });
   }).catch((e: unknown) => { raised = String(e); });
   ok("a non-limit error propagates at once and tries only one model",
     raised.includes("INVALID_ARGUMENT") && asked.length === 1, `${raised.slice(0, 50)} | ${asked.join(">")}`);
@@ -192,7 +199,7 @@ async function main(): Promise<void> {
     undefined,
     async () => {
       tries += 1;
-      if (tries === 1) throw new TypeError("fetch failed");
+      if (tries === 1) throw new TypeError("fetch failed", { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) });
       return "recovered";
     },
   );
@@ -206,17 +213,27 @@ async function main(): Promise<void> {
   // Still not a licence to retry genuine faults.
   let stillThrows = "";
   await createRotation(["m"], 2, fresh(2))("complete", undefined, async () => {
-    throw new Error("400 INVALID_ARGUMENT: bad schema");
+    throw apiError(400, { code: 400, message: "bad schema", status: "INVALID_ARGUMENT" });
   }).catch((e: unknown) => { stillThrows = String(e); });
   ok("a malformed-request error is still surfaced, not retried",
     stillThrows.includes("INVALID_ARGUMENT"), stillThrows.slice(0, 60));
+
+  // Text that looks like Google's answer is not Google's answer: only the
+  // SDK's ApiError (or a network failure) is read; anything else is thrown.
+  const lookalike: string[] = [];
+  let notGoogle: unknown;
+  await createRotation(["m", "n"], 1, fresh(1))("complete", undefined, async (m) => {
+    lookalike.push(m);
+    throw new Error('{"error":{"code":429,"status":"RESOURCE_EXHAUSTED"}}');
+  }).catch((e: unknown) => { notGoogle = e; });
+  ok("text shaped like a 429 is thrown, not rotated", lookalike.join(",") === "m" && String(notGoogle).includes("429"), lookalike.join(","));
 
   // ── dead keys ─────────────────────────────────────────────────────────────
   // Keys get revoked and projects get disabled without warning (2026-09-05:
   // 4 of 12 read 401 "The bound service account is deleted or disabled").
   // The ring never moves to another key on an error (owner, 2026-12-09): a
   // dead key stops the call, loudly, for someone to replace it.
-  const dead = new Error('{"error":{"code":401,"message":"The bound service account is deleted or disabled."}}');
+  const dead = apiError(401, { code: 401, message: "The bound service account is deleted or disabled.", status: "UNAUTHENTICATED" });
   const tried: string[] = [];
   let stopped: unknown;
   await createRotation(["m", "n"], 4, fresh(4))("complete", undefined, async (m, k) => {
@@ -236,7 +253,7 @@ async function main(): Promise<void> {
   // "transport failure" instead of "dead key". The stack is pinned here rather
   // than left to whatever V8 captures, so the case cannot start passing by an
   // accident of stack depth.
-  const deadFromSdk = new Error("unused — the stack below is what gets read");
+  const deadFromSdk = apiError(401, { code: 401, message: "The bound service account is deleted or disabled.", status: "UNAUTHENTICATED" });
   deadFromSdk.stack =
     'ApiError: {"error":{"code":401,"message":"The bound service account is deleted or disabled.","status":"UNAUTHENTICATED"}}\n' +
     "    at throwErrorIfNotOK (file:///app/node_modules/@google/genai/dist/node/index.mjs:14090:30)\n" +
@@ -253,7 +270,7 @@ async function main(): Promise<void> {
   let after500 = 0;
   const past500 = await createRotation(["m", "n"], 3, fresh(3))("complete", undefined, async () => {
     after500 += 1;
-    if (after500 === 1) throw new Error('{"error":{"code":500,"message":"Internal error encountered.","status":"INTERNAL"}}');
+    if (after500 === 1) throw apiError(500, { code: 500, message: "Internal error encountered.", status: "INTERNAL" });
     return "served";
   });
   ok("a 500 INTERNAL advances instead of killing the run",
@@ -265,7 +282,7 @@ async function main(): Promise<void> {
   let served500 = 0;
   await createRotation(["m", "n"], 2, fresh(2), (l) => serverLines.push(l))("complete", undefined, async () => {
     served500 += 1;
-    if (served500 === 1) throw new Error('{"error":{"code":500,"message":"Internal error encountered.","status":"INTERNAL"}}');
+    if (served500 === 1) throw apiError(500, { code: 500, message: "Internal error encountered.", status: "INTERNAL" });
     return "served";
   });
   ok("a 500 is logged as a server error, not a transport failure",
@@ -344,6 +361,24 @@ async function main(): Promise<void> {
   }).catch((e: unknown) => { allSpent = e; });
   ok("every model spent on every key is GeminiDaySpent, a GeminiExhausted, and says so",
     allSpent instanceof GeminiDaySpent && allSpent instanceof GeminiExhausted && String(allSpent).includes("spent its day"), String(allSpent).slice(0, 120));
+
+  // @google/genai 3 defaults to the v1 API; the engine stays on v1beta, where
+  // the preview models and JSON-schema output are served. The SDK's own
+  // request is read off a stubbed fetch.
+  {
+    const realFetch = globalThis.fetch;
+    const urls: string[] = [];
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      urls.push(input instanceof Request ? input.url : String(input));
+      return new Response(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: "ok" }] } }] }), { status: 200, headers: { "content-type": "application/json" } });
+    }) as typeof fetch;
+    try {
+      await createGeminiLlm({ apiKeys: ["test-key"], models: ["gemini-x"] }).complete({ prompt: "hi" });
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    ok("calls go to the v1beta API", /\/v1beta\/models\/gemini-x:generateContent/.test(urls[0] ?? ""), urls[0] ?? "(no call)");
+  }
 
   ok("only Gemma has the small token budget, so a big prompt keeps Gemini 4 Hydrogen ahead",
     isBigBudget("gemini-4-hydrogen") && isBigBudget("gemini-3.8-flash") && !isBigBudget("gemma-4-31b-it"),
