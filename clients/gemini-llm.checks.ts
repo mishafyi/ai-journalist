@@ -9,8 +9,11 @@
  * is decided entirely there. Driving it through the SDK would test Google's
  * mood and the SDK's constructor, neither of which is ours.
  */
-import { createRotation, FREE_MODELS, isBigBudget, SERVER_ERROR_RETRY, untilPacificMidnight } from "./gemini-llm";
-process.env.GEMINI_RING_START = "0"; // the checks reason about "the next key" from key 1
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createRotation, dayLedger, FREE_MODELS, GeminiDaySpent, GeminiExhausted, GeminiKeyDead, isBigBudget, SERVER_ERROR_RETRY, untilPacificMidnight } from "./gemini-llm";
+import type { DayLedger } from "./gemini-llm";
 import { describeError } from "./trace";
 
 let failures = 0;
@@ -21,6 +24,9 @@ const ok = (name: string, cond: boolean, detail: string): void => {
     process.stdout.write(`FAIL ${name} — ${detail}\n`);
   }
 };
+
+/** A day ledger of `n` keys for this process only, as with no GEMINI_DAY_LEDGER. */
+const fresh = (n: number): DayLedger => dayLedger(undefined, Array.from({ length: n }, (_, i) => `key-${i}`), () => Date.now());
 
 /** A 429 shaped like the one the free tier actually returns. */
 const rateLimited = (seconds: number): Error =>
@@ -35,30 +41,31 @@ async function limitChecks(): Promise<void> {
   ok("03:00 PDT is 21 hours before the daily reset",
     untilPacificMidnight(Date.parse("2026-09-19T10:00:00Z")) === 21 * 3_600_000,
     String(untilPacificMidnight(Date.parse("2026-09-19T10:00:00Z"))));
-  // Key 0 refuses with `refusal`; a minute later — past both retryDelays —
-  // is key 0 asked again? A spent minute: yes. A spent day: never.
-  const askedAgainAfterAMinute = async (refusal: Error): Promise<boolean> => {
+  // Key 0 refuses flash with `refusal`; a minute later — past both
+  // retryDelays — is flash asked on key 0 again? A spent minute: yes. A spent
+  // day: never, while flash-b on the same key still serves.
+  const flashAskedAgainAfterAMinute = async (refusal: Error): Promise<boolean> => {
     const realNow = Date.now;
-    let keys: number[] = [];
-    const rotate = createRotation(["flash"], 2);
-    const send = async (_model: string, key: number): Promise<string> => {
-      keys.push(key);
-      if (key === 0 && keys.filter((k) => k === 0).length === 1) throw refusal;
+    let pairs: string[] = [];
+    const rotate = createRotation(["flash", "flash-b"], 2, fresh(2));
+    const send = async (model: string, key: number): Promise<string> => {
+      pairs.push(`${model}#${key}`);
+      if (model === "flash" && key === 0 && pairs.filter((p) => p === "flash#0").length === 1) throw refusal;
       return "ok";
     };
     await rotate("first", undefined, send);
     try {
       Date.now = () => realNow() + 60_000;
-      keys = [];
+      pairs = [];
       await rotate("second", undefined, send);
       await rotate("third", undefined, send);
     } finally {
       Date.now = realNow;
     }
-    return keys.includes(0);
+    return pairs.includes("flash#0");
   };
-  ok("a spent minute is asked again once its delay has passed", await askedAgainAfterAMinute(perMinute), "key 0 never asked again");
-  ok("a spent day is not asked again the same run, whatever its retryDelay says", !(await askedAgainAfterAMinute(perDay)), "key 0 asked again");
+  ok("a spent minute is asked again once its delay has passed", await flashAskedAgainAfterAMinute(perMinute), "flash#0 never asked again");
+  ok("a spent day is not asked again the same day, whatever its retryDelay says", !(await flashAskedAgainAfterAMinute(perDay)), "flash#0 asked again");
 }
 
 async function main(): Promise<void> {
@@ -73,7 +80,7 @@ async function main(): Promise<void> {
 
   // ── model rotation, single key ────────────────────────────────────────────
   let asked: string[] = [];
-  const rotate = createRotation(models, 1);
+  const rotate = createRotation(models, 1, fresh(1));
   const started = Date.now();
   const got = await rotate("complete", undefined, async (m) => {
     asked.push(m);
@@ -99,7 +106,7 @@ async function main(): Promise<void> {
   // being masked by a tour of every remaining model and key.
   asked = [];
   let raised = "";
-  await createRotation(models, 1)("complete", undefined, async (m) => {
+  await createRotation(models, 1, fresh(1))("complete", undefined, async (m) => {
     asked.push(m);
     throw new Error("400 INVALID_ARGUMENT: schema is malformed");
   }).catch((e: unknown) => { raised = String(e); });
@@ -109,7 +116,7 @@ async function main(): Promise<void> {
   // Everything limited → one clear error naming what was tried, never a hang
   // and never a silent empty answer.
   raised = "";
-  await createRotation(["a-model", "b-model"], 1)("complete", undefined, async () => {
+  await createRotation(["a-model", "b-model"], 1, fresh(1))("complete", undefined, async () => {
     throw rateLimited(0);
   }).catch((e: unknown) => { raised = String(e); });
   ok("all models exhausted → an error naming the candidates",
@@ -119,7 +126,7 @@ async function main(): Promise<void> {
   // A caller naming its own model is pinned: rotation must never move a
   // deliberate choice onto a different model behind the caller's back.
   asked = [];
-  await createRotation(models, 1)("complete", "pinned-model", async (m) => {
+  await createRotation(models, 1, fresh(1))("complete", "pinned-model", async (m) => {
     asked.push(m);
     throw rateLimited(0);
   }).catch(() => undefined);
@@ -129,7 +136,7 @@ async function main(): Promise<void> {
   // A pinned LIST is tried in its own order and never leaves it (the Editor
   // names the Flash models: operator, 2026-09-19).
   asked = [];
-  await createRotation(models, 1)("complete", "flash-a, flash-b", async (m) => {
+  await createRotation(models, 1, fresh(1))("complete", "flash-a, flash-b", async (m) => {
     asked.push(m);
     throw rateLimited(0);
   }).catch(() => undefined);
@@ -140,7 +147,7 @@ async function main(): Promise<void> {
   // succeeds, rather than failing while a model is seconds from ready.
   let attempt = 0;
   const waited = Date.now();
-  const late = await createRotation(["only"], 1)("complete", undefined, async () => {
+  const late = await createRotation(["only"], 1, fresh(1))("complete", undefined, async () => {
     attempt += 1;
     if (attempt === 1) throw rateLimited(1);
     return "recovered";
@@ -166,7 +173,7 @@ async function main(): Promise<void> {
   const reset = new TypeError("something odd");
   (reset as { cause?: unknown }).cause = Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" });
   let advanced = 0;
-  await createRotation(["m"], 2)("complete", undefined, async () => {
+  await createRotation(["m", "n"], 2, fresh(2))("complete", undefined, async () => {
     advanced += 1;
     if (advanced === 1) throw reset;
     return "ok";
@@ -177,10 +184,10 @@ async function main(): Promise<void> {
   // undici raises a bare `TypeError: fetch failed` for a dropped socket: no
   // status, no body, nothing for a status regex to match. Treating that as a
   // real fault killed five consecutive runs on 2026-09-03. It is the one error
-  // a retry reliably fixes, and the next key is a fresh connection.
+  // a retry reliably fixes, and the next request is a fresh connection.
   const lines: string[] = [];
   let tries = 0;
-  const recovered = await createRotation(["m"], 2, (l) => lines.push(l))(
+  const recovered = await createRotation(["m", "n"], 2, fresh(2), (l) => lines.push(l))(
     "complete",
     undefined,
     async () => {
@@ -198,63 +205,53 @@ async function main(): Promise<void> {
     lines.join(" | ") || "(no log lines)");
   // Still not a licence to retry genuine faults.
   let stillThrows = "";
-  await createRotation(["m"], 2)("complete", undefined, async () => {
+  await createRotation(["m"], 2, fresh(2))("complete", undefined, async () => {
     throw new Error("400 INVALID_ARGUMENT: bad schema");
   }).catch((e: unknown) => { stillThrows = String(e); });
   ok("a malformed-request error is still surfaced, not retried",
     stillThrows.includes("INVALID_ARGUMENT"), stillThrows.slice(0, 60));
 
   // ── dead keys ─────────────────────────────────────────────────────────────
-  // Keys get revoked and projects get disabled without warning. On 2026-09-05,
-  // 4 of 12 read 401 "The bound service account is deleted or disabled", and
-  // because that counted as a real fault the run died on whichever key the
-  // ring happened to open on — with eight working keys untried behind it.
+  // Keys get revoked and projects get disabled without warning (2026-09-05:
+  // 4 of 12 read 401 "The bound service account is deleted or disabled").
+  // The ring never moves to another key on an error (owner, 2026-12-09): a
+  // dead key stops the call, loudly, for someone to replace it.
   const dead = new Error('{"error":{"code":401,"message":"The bound service account is deleted or disabled."}}');
-  const tried: number[] = [];
-  const survived = await createRotation(["m"], 4)("complete", undefined, async (_m, k) => {
-    tried.push(k);
-    if (k < 2) throw dead;
-    return `served by key ${k}`;
-  });
-  ok("a dead key advances to the next key instead of failing the run",
-    survived === "served by key 2" && tried.join(">") === "0>1>2", `${survived} | ${tried.join(">")}`);
-
-  // It must not be confused with a rate limit in the log: one is "wait", the
-  // other is "this key is gone and someone has to replace it".
-  const deadLines: string[] = [];
-  await createRotation(["m"], 2, (l) => deadLines.push(l))("complete", undefined, async () => {
+  const tried: string[] = [];
+  let stopped: unknown;
+  await createRotation(["m", "n"], 4, fresh(4))("complete", undefined, async (m, k) => {
+    tried.push(`${m}#${k}`);
     throw dead;
-  }).catch(() => undefined);
-  ok("a dead key is logged as one, not as a rate limit",
-    deadLines.some((l) => l.includes("dead key")) && !deadLines.some((l) => l.includes("rate-limited")),
-    deadLines.join(" | ").slice(0, 90));
+  }).catch((e: unknown) => { stopped = e; });
+  ok("a dead key stops the call: no other model, no other key is tried",
+    stopped instanceof GeminiKeyDead && tried.join(" ") === "m#0", `${String(stopped).slice(0, 80)} | ${tried.join(" ")}`);
+  ok("and it says the key is dead, not rate-limited",
+    String(stopped).includes("dead") && !String(stopped).includes("rate-limited"), String(stopped).slice(0, 120));
 
   // REGRESSION (2026-09-08). Classification read the whole `describeError`
   // output, STACK INCLUDED, and every awaited SDK rejection carries
   // `at process.processTicksAndRejections (node:internal/process/task_queues)`
   // — which matches /INTERNAL/i in the 500 branch and swallowed every case
   // after it. Confirmed against a live 401: a revoked key came back as
-  // "transport failure" on a 5-second cooldown instead of "dead key" parked
-  // for an hour, so the ring re-probed a corpse a dozen times a minute. The
-  // stack is pinned here rather than left to whatever V8 captures, so the case
-  // cannot start passing by an accident of stack depth.
+  // "transport failure" instead of "dead key". The stack is pinned here rather
+  // than left to whatever V8 captures, so the case cannot start passing by an
+  // accident of stack depth.
   const deadFromSdk = new Error("unused — the stack below is what gets read");
   deadFromSdk.stack =
     'ApiError: {"error":{"code":401,"message":"The bound service account is deleted or disabled.","status":"UNAUTHENTICATED"}}\n' +
     "    at throwErrorIfNotOK (file:///app/node_modules/@google/genai/dist/node/index.mjs:14090:30)\n" +
     "    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)";
-  const sdkLines: string[] = [];
-  await createRotation(["m"], 2, (l) => sdkLines.push(l))("complete", undefined, async () => {
+  let fromSdk: unknown;
+  await createRotation(["m"], 2, fresh(2))("complete", undefined, async () => {
     throw deadFromSdk;
-  }).catch(() => undefined);
+  }).catch((e: unknown) => { fromSdk = e; });
   ok("a node:internal stack frame must not turn a revoked key into a 500",
-    sdkLines.some((l) => l.includes("dead key")) && !sdkLines.some((l) => l.includes("transport failure")),
-    sdkLines.join(" | ").slice(0, 120));
+    fromSdk instanceof GeminiKeyDead, String(fromSdk).slice(0, 120));
 
   // A 500 from Google is Google failing, not our request being wrong. Left
   // unclassified it ended 254 runs in one day (2026-09-08).
   let after500 = 0;
-  const past500 = await createRotation(["m"], 3)("complete", undefined, async () => {
+  const past500 = await createRotation(["m", "n"], 3, fresh(3))("complete", undefined, async () => {
     after500 += 1;
     if (after500 === 1) throw new Error('{"error":{"code":500,"message":"Internal error encountered.","status":"INTERNAL"}}');
     return "served";
@@ -265,9 +262,12 @@ async function main(): Promise<void> {
   // failure", which reads as a sick network and sent the next person
   // debugging it to look at the mini's connection instead of the model.
   const serverLines: string[] = [];
-  await createRotation(["m"], 2, (l) => serverLines.push(l))("complete", undefined, async () => {
-    throw new Error('{"error":{"code":500,"message":"Internal error encountered.","status":"INTERNAL"}}');
-  }).catch(() => undefined);
+  let served500 = 0;
+  await createRotation(["m", "n"], 2, fresh(2), (l) => serverLines.push(l))("complete", undefined, async () => {
+    served500 += 1;
+    if (served500 === 1) throw new Error('{"error":{"code":500,"message":"Internal error encountered.","status":"INTERNAL"}}');
+    return "served";
+  });
   ok("a 500 is logged as a server error, not a transport failure",
     serverLines.some((l) => l.includes("server error")) && !serverLines.some((l) => l.includes("transport failure")),
     serverLines.join(" | ").slice(0, 120));
@@ -275,8 +275,8 @@ async function main(): Promise<void> {
   // THE SDK DOES THE RETRYING, and only for Google's own faults. Its apiCall
   // opens `if (!retryOptions || …) return`, so a client that passes none —
   // as this one did — never retries at all whatever the documented defaults
-  // say. A 429 must stay OUT: a spent key wants the next key now, not this
-  // key after a backoff, which is the ring's whole job.
+  // say. A 429 must stay OUT: a spent minute wants the next model now, not
+  // this model after a backoff, which is the ring's whole job.
   ok("the SDK retries Google's own faults", [500, 502, 504].every((c) => SERVER_ERROR_RETRY.httpStatusCodes?.includes(c)),
     JSON.stringify(SERVER_ERROR_RETRY.httpStatusCodes));
   ok("the SDK never retries a refusal the ring should rotate away from",
@@ -285,40 +285,65 @@ async function main(): Promise<void> {
   ok("the SDK is given a retryOptions object at all (without one it never retries)",
     (SERVER_ERROR_RETRY.attempts ?? 0) > 1, JSON.stringify(SERVER_ERROR_RETRY));
 
-  // ── the key ring ──────────────────────────────────────────────────────────
-  // Free-tier limits are per PROJECT, so a model refused on one project's key
-  // is fine on the next one's. Exhausting a model's keys before moving off it
-  // is what makes "gemma first" mean anything.
+  // ── the key ring: one key at a time (owner, 2026-12-09) ──────────────────
+  // An error hands the request to the next model on the SAME key; another key
+  // opens only once every model of the call has spent its day on this one.
   const seen: string[] = [];
-  const served = await createRotation(["alpha", "beta"], 3)("complete", undefined, async (m, k) => {
+  const served = await createRotation(["alpha", "beta"], 3, fresh(3))("complete", undefined, async (m, k) => {
     seen.push(`${m}#${k}`);
-    if (m === "alpha" && k < 2) throw rateLimited(30);
+    if (m === "alpha") throw rateLimited(30);
     return `${m}#${k}`;
   });
-  ok("a model limited on one key is retried on the NEXT key, not abandoned",
-    served === "alpha#2" && seen.join(" ") === "alpha#0 alpha#1 alpha#2", seen.join(" "));
+  ok("a rate-limited model hands the request to the next model on the same key, never another key",
+    served === "beta#0" && seen.join(" ") === "alpha#0 beta#0", seen.join(" "));
 
-  const seen2: string[] = [];
-  await createRotation(["alpha", "beta"], 2)("complete", undefined, async (m, k) => {
-    seen2.push(`${m}#${k}`);
-    if (m === "alpha") throw rateLimited(30);
-    return "beta served";
+  const spentSeen: string[] = [];
+  const dayOver = await createRotation(["alpha", "beta"], 3, fresh(3))("complete", undefined, async (m, k) => {
+    spentSeen.push(`${m}#${k}`);
+    if (k === 0) throw perDay;
+    return `${m}#${k}`;
   });
-  ok("only after EVERY key fails does it advance to the next model",
-    seen2.join(" ") === "alpha#0 alpha#1 beta#0", seen2.join(" "));
+  ok("the next key opens only once every model has spent its day on this one",
+    dayOver === "alpha#1" && spentSeen.join(" ") === "alpha#0 beta#0 alpha#1", spentSeen.join(" "));
 
-  // Every call starting at key 0 would burn one project's daily quota while
-  // the rest sat idle, so the ring advances its start point per call.
   const starts: number[] = [];
-  const spread = createRotation(["m"], 4);
-  for (let i = 0; i < 4; i += 1) {
-    await spread("complete", undefined, async (_m, k) => {
+  const steady = createRotation(["m"], 3, fresh(3));
+  for (let i = 0; i < 3; i += 1) {
+    await steady("complete", undefined, async (_m, k) => {
       starts.push(k);
       return "ok";
     });
   }
-  ok("consecutive calls start on different keys, spreading the daily count",
-    new Set(starts).size === 4, starts.join(","));
+  ok("every call starts on the first key with quota left, never a rotating one", starts.join(",") === "0,0,0", starts.join(","));
+
+  // The day is shared by every process through the ledger file, which holds
+  // fingerprints of the keys, never the keys.
+  const dir = mkdtempSync(join(tmpdir(), "gemini-day-"));
+  try {
+    const file = join(dir, "day.json");
+    const keys = ["key-one-secret", "key-two-secret"];
+    await createRotation(["alpha", "beta"], 2, dayLedger(file, keys, () => Date.now()))("complete", undefined, async (_m, k) => {
+      if (k === 0) throw perDay;
+      return "ok";
+    });
+    const later: string[] = [];
+    await createRotation(["alpha", "beta"], 2, dayLedger(file, keys, () => Date.now()))("complete", undefined, async (m, k) => {
+      later.push(`${m}#${k}`);
+      return "ok";
+    });
+    ok("a spent day carries to the next process through the ledger, which opens on key 2", later.join(" ") === "alpha#1", later.join(" "));
+    ok("the ledger holds fingerprints, never a key", !readFileSync(file, "utf8").includes("secret"), readFileSync(file, "utf8").slice(0, 80));
+    ok("a new Pacific day opens the first key again", !dayLedger(file, keys, () => Date.now() + 86_400_000).spent("alpha", 0), "alpha#0 still spent tomorrow");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  let allSpent: unknown;
+  await createRotation(["alpha"], 2, fresh(2))("complete", undefined, async () => {
+    throw perDay;
+  }).catch((e: unknown) => { allSpent = e; });
+  ok("every model spent on every key is GeminiDaySpent, a GeminiExhausted, and says so",
+    allSpent instanceof GeminiDaySpent && allSpent instanceof GeminiExhausted && String(allSpent).includes("spent its day"), String(allSpent).slice(0, 120));
 
   ok("only Gemma has the small token budget, so a big prompt keeps Gemini 4 Hydrogen ahead",
     isBigBudget("gemini-4-hydrogen") && isBigBudget("gemini-3.8-flash") && !isBigBudget("gemma-4-31b-it"),

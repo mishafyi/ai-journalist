@@ -49,7 +49,7 @@
  */
 import { GoogleGenAI } from "@google/genai";
 import type { Embedder } from "../ports";
-import { createRotation, GeminiExhausted, SERVER_ERROR_RETRY } from "./gemini-llm";
+import { createRotation, dayLedger, GeminiExhausted, SERVER_ERROR_RETRY } from "./gemini-llm";
 
 /**
  * Texts per request. The API's own ceiling, not a guess — see the header.
@@ -80,7 +80,7 @@ export function createGeminiEmbedder(cfg: GeminiEmbedderConfig): Embedder {
     apiKey,
     httpOptions: { timeout: 120_000, retryOptions: SERVER_ERROR_RETRY },
   }));
-  const rotate = createRotation(cfg.models, ring.length, cfg.log);
+  const rotate = createRotation(cfg.models, ring.length, dayLedger(process.env.GEMINI_DAY_LEDGER, cfg.apiKeys, () => Date.now()), cfg.log);
   let current = 0;
 
   async function embedChunk(model: string, texts: readonly string[]): Promise<number[][]> {
@@ -123,9 +123,8 @@ export function createGeminiEmbedder(cfg: GeminiEmbedderConfig): Embedder {
         const model = cfg.models[current] as string;
         try {
           const out: number[][] = [];
-          // Sequential: the rotation moves to the next key per call, so this
-          // spreads the load across projects on its own. Firing them in parallel
-          // would only race the same per-minute budgets into 429s.
+          // Sequential: firing them in parallel would only race the same
+          // per-minute budgets into 429s.
           for (let i = 0; i < texts.length; i += BATCH) {
             out.push(...(await embedChunk(model, texts.slice(i, i + BATCH))));
           }

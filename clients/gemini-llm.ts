@@ -16,6 +16,8 @@
  *    does: it follows the schema and then sometimes keeps writing. The first
  *    complete JSON value is taken and Zod judges it.
  */
+import { createHash } from "node:crypto";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { GoogleGenAI } from "@google/genai";
 import type { HttpRetryOptions } from "@google/genai";
 import { z } from "zod";
@@ -25,11 +27,10 @@ import { describeError } from "./trace";
 import type { Tracer } from "./trace";
 
 export interface GeminiLlmConfig {
-  /** Every key available, each from a SEPARATE Google project. Free-tier
-   *  limits are per project (rate-limits doc: "applied per project, not per
-   *  API key"), so N keys from N projects multiply the budget N times — and N
-   *  keys from ONE project multiply nothing. Order is irrelevant: calls start
-   *  at a rotating offset so no single key carries the daily count. */
+  /** Every key available, each from a SEPARATE Google project (limits are per
+   *  project, "not per API key"). Used IN ORDER, one at a time (owner,
+   *  2026-12-09): a key carries the day until every model of a call has spent
+   *  its daily quota there, and only then does the next key open. */
   apiKeys: readonly string[];
   /** Free models in preference order; the first that answers serves the call.
    *  A call naming its own model pins to that one and does not rotate. */
@@ -46,12 +47,10 @@ export interface GeminiLlmConfig {
  *   prompt ~6.3K tokens  3.5-flash-lite 1.7s | gemma-4-26b 4.7s | gemma-4-31b 24.3s
  *   prompt ~14.3K tokens 3.5-flash-lite 0.9s | BOTH gemma models 429, limit=16000
  *
- * GEMMA LEADS BY OPERATOR CHOICE (2026-09-03), and the key ring is what makes
- * that affordable. Within one project the two Gemma models share a single
- * 16,000 input-tokens-per-minute bucket; across twelve projects there are
- * twelve such buckets, so the cap that used to end runs is now something the
- * rotation walks around. Gemma also has the daily headroom — 14,400 requests
- * against Flash-Lite's 500.
+ * GEMMA LEADS BY OPERATOR CHOICE (2026-09-03). Within one project the two Gemma
+ * models share a single 16,000 input-tokens-per-minute bucket: a call that
+ * finds it full goes to the next model on the same key. Gemma also has the
+ * daily headroom — 14,400 requests against Flash-Lite's 500.
  *
  * Flash-Lite still sits behind them, and not only as a spare: a SINGLE request
  * over 16,000 input tokens is refused by Gemma on every key, because no per-
@@ -72,10 +71,9 @@ const ROTATION_ROUNDS = 8;
 /**
  * The longest this will ever sit waiting for a cooldown to expire.
  *
- * Waiting is only worth it for something that clears in a moment. A dead key
- * is parked for an hour, and without this the rotation would block the whole
- * desk for that hour rather than saying plainly that every key is gone — a
- * silent stall being much the worse failure, because nothing is logged and
+ * Waiting is only worth it for something that clears in a moment. Past this
+ * the rotation says plainly that every model on the key is resting, rather
+ * than stall silently — the worse failure, because nothing is logged and
  * nothing recovers.
  */
 const MAX_COOLDOWN_WAIT_MS = 120_000;
@@ -86,10 +84,10 @@ const MAX_COOLDOWN_WAIT_MS = 120_000;
  *  a client that omits it, as this one did. Every 500 therefore cost a key.
  *
  *  Only Google's own faults are listed. A 429 and a 408 are deliberately left
- *  out: a rate limit means THIS key is spent, and the answer is the next key
- *  now, not this key after a backoff — retrying it in place would sit on the
- *  ring's own remedy. 503 stays out too; "high demand" is the model, not the
- *  key, and the rotation already cools it for ten seconds.
+ *  out: a rate limit is answered by the next model on the same key now, not
+ *  this model after a backoff — retrying it in place would sit on the ring's
+ *  own remedy. 503 stays out too; "high demand" is the model, and the rotation
+ *  already cools it for ten seconds.
  *
  *  Measured 2026-09-19: gemma-4-31b-it answered
  *  {"code":500,"message":"Internal error encountered.","status":"INTERNAL"}
@@ -123,7 +121,7 @@ interface Retryable {
  * rotation treated a dead connection as a malformed request and rethrew. Five
  * consecutive runs died mid-column on it. A dropped socket is neither a rate
  * limit nor a bug in the request — it is the one thing a retry reliably fixes,
- * and the next key is a fresh connection.
+ * and the next request is a fresh connection.
  *
  * The cooldown for one is deliberately short: the model and key are not at
  * fault, so shunning them for 30s would be punishing the wrong thing.
@@ -189,8 +187,8 @@ function retryableAfter(err: unknown): Retryable | null {
   // A 500 INTERNAL is Google's side falling over, not our request being wrong.
   // It reads like a fault and is not one: on 2026-09-08 it ended 254 runs in a
   // day — the desk published once, at 04:12, and spent the rest of the day
-  // dying mid-column on "Internal error encountered". The next key or model
-  // answers it, which is the same remedy as for a dropped socket, so it gets
+  // dying mid-column on "Internal error encountered". The next model answers
+  // it, which is the same remedy as for a dropped socket, so it gets
   // the same short cooldown rather than taking the run down.
   if (
     /"code":\s*50[024]|INTERNAL|Internal error encountered|Bad Gateway|Gateway Time/i.test(
@@ -207,17 +205,10 @@ function retryableAfter(err: unknown): Retryable | null {
     return { waitMs: 2_000, reason: "transport failure" };
   }
   // A DEAD KEY IS THE RING'S PROBLEM, NOT THE REQUEST'S. Keys get revoked and
-  // projects get disabled independently of anything the caller did, so the
-  // answer is the next key — exactly as for a rate limit. Treating this as a
-  // real fault cost the paper 35 hours on 2026-09-05: 4 of 12 keys had gone
-  // 401 "The bound service account is deleted or disabled", the ring starts at
-  // a rotating offset, and so roughly one run in three opened on a dead key
-  // and died on the spot with 8 working keys sitting untried behind it.
-  //
-  // Parked for an hour rather than seconds: a revoked key does not come back
-  // in the next breath, and probing it every call would spend a request each
-  // time to be told the same thing. If EVERY key is dead the rotation still
-  // ends with its "every model failed" error, naming them.
+  // projects get disabled independently of anything the caller did (2026-09-05:
+  // 4 of 12 keys went 401 "The bound service account is deleted or
+  // disabled"). It is named apart from a rate limit, and the rotation stops on
+  // it rather than move to another key (owner, 2026-12-09): GeminiKeyDead.
   if (
     /"code":\s*40[13]|API_KEY_INVALID|API key not valid|bound service account is (?:deleted|disabled)|PERMISSION_DENIED|UNAUTHENTICATED/i.test(
       text,
@@ -256,6 +247,69 @@ function retryableAfter(err: unknown): Retryable | null {
  */
 export class GeminiExhausted extends Error {}
 
+/** Every model of a call has spent its day on every key: no wait helps before
+ *  midnight Pacific. Mirrored in the site's `scripts/gemini.mjs`. */
+export class GeminiDaySpent extends GeminiExhausted {}
+
+/** A key Google answers as revoked or its project disabled. The ring never
+ *  moves to another key on an error, so the call stops for someone to replace it. */
+export class GeminiKeyDead extends Error {}
+
+/** Which model has spent its day on which key (a `PerDay` 429): the ring
+ *  skips those until the daily reset, and opens the next key once every model
+ *  of a call has spent its day on the current one. */
+export interface DayLedger {
+  spent(model: string, key: number): boolean;
+  spend(model: string, key: number): void;
+}
+
+/** Pure. The date in Pacific time, when the daily quotas reset. */
+export function pacificDate(nowMs: number): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date(nowMs));
+}
+
+const LedgerSchema = z.record(z.string(), z.record(z.string(), z.string()));
+type LedgerData = z.infer<typeof LedgerSchema>;
+
+/** The day ledger, shared by every process through the JSON file at `path`
+ *  (`GEMINI_DAY_LEDGER`), so a later run does not ask a spent model again;
+ *  with no path it lives in this process. It holds the first 12 hex of each
+ *  key's SHA-256, never the key. Mirrored in the site's `scripts/gemini.mjs`. */
+export function dayLedger(path: string | undefined, keys: readonly string[], now: () => number): DayLedger {
+  const prints = keys.map((k) => createHash("sha256").update(k).digest("hex").slice(0, 12));
+  let local: LedgerData = {};
+  const read = (): LedgerData => {
+    if (path === undefined) return local;
+    let raw: string;
+    try {
+      raw = readFileSync(path, "utf8");
+    } catch (err: unknown) {
+      if (err instanceof Error && "code" in err && err.code === "ENOENT") return {};
+      throw err;
+    }
+    return LedgerSchema.parse(JSON.parse(raw));
+  };
+  return {
+    spent: (model, key) => read()[prints[key]]?.[model] === pacificDate(now()),
+    spend: (model, key) => {
+      const today = pacificDate(now());
+      // Only today's entries are kept: the file stays a day long.
+      const kept = Object.fromEntries(
+        Object.entries(read())
+          .map(([print, models]) => [print, Object.fromEntries(Object.entries(models).filter(([, day]) => day === today))])
+          .filter(([, models]) => Object.keys(models).length > 0),
+      );
+      const next: LedgerData = { ...kept, [prints[key]]: { ...kept[prints[key]], [model]: today } };
+      if (path === undefined) {
+        local = next;
+        return;
+      }
+      writeFileSync(`${path}.partial`, `${JSON.stringify(next, null, 2)}\n`);
+      renameSync(`${path}.partial`, path);
+    },
+  };
+}
+
 /** Above this many input tokens a request goes to the large-budget models first.
  *  Gemma's budget is 16K input tokens per model per key per minute; every Gemini
  *  model's is 250K (AI Studio, 2026-12-08). 8K is half a Gemma-minute. */
@@ -276,6 +330,7 @@ const REQUEST_TIMEOUT_MS = Number(
 export function createRotation(
   models: readonly string[],
   keyCount: number,
+  ledger: DayLedger,
   log?: (line: string) => void,
 ): <T>(
   label: string,
@@ -283,27 +338,10 @@ export function createRotation(
   send: (model: string, keyIndex: number) => Promise<T>,
   promptTokens?: number,
 ) => Promise<T> {
-  // Cooldowns are per MODEL-AND-KEY. A model limited on one project's key is
-  // fine on the next project's, so retiring the model outright would throw
-  // away eleven working budgets over one exhausted one.
+  // Cooldowns are per MODEL-AND-KEY: a spent minute rests that model on that
+  // key for Google's own retryDelay.
   const coolUntil = new Map<string, number>();
   const slot = (model: string, key: number): string => `${model}#${key}`;
-  // Where the key ring starts, advanced per call. Without this every call
-  // begins at key 0, which would burn one project's 14,400 daily requests
-  // while the other eleven sat idle.
-  // Random START, not zero. Every process that opens the ring — the desk,
-  // a video script, the podcast desk, an update — used to begin at key 1 and
-  // walk the same order, so concurrent processes stacked their first calls on
-  // the same key in the same minute. Per-call round-robin is unchanged; only
-  // where each process joins the ring is spread. (Measured 2026-09-09: seven
-  // scripts share one ring, and the Gemma models' 16K-tokens-per-minute bucket
-  // is per key, so one 12.7K-token fact-check call is most of a key's minute.)
-  // GEMINI_RING_START pins the start (the checks use 0 so "the next key" is a
-  // definite key); production leaves it unset.
-  let cursor =
-    process.env.GEMINI_RING_START !== undefined
-      ? Number(process.env.GEMINI_RING_START) % keyCount
-      : Math.floor(Math.random() * keyCount);
 
   return async <T>(
     label: string,
@@ -313,12 +351,10 @@ export function createRotation(
     // default order, which is what every call did before routing existed.
     promptTokens?: number,
   ): Promise<T> => {
-    // SIZE-MAJOR before model-major. A prompt over BIG_PROMPT_TOKENS would
+    // SIZE-MAJOR before model order. A prompt over BIG_PROMPT_TOKENS would
     // spend most of a Gemma-minute on one call, and a transcript-sized one is
-    // refused by every Gemma pair before the rotation reaches Flash-Lite —
-    // sixteen failed calls per condense. So a big request tries the
-    // large-budget models FIRST; small requests keep the operator's Gemma-first
-    // order, because Flash-Lite's scarce number is requests per day (500/key).
+    // refused by Gemma outright. So a big request tries the large-budget
+    // models FIRST; small requests keep the operator's Gemma-first order.
     const ordered =
       (promptTokens ?? 0) > BIG_PROMPT_TOKENS
         ? [...models].sort(
@@ -336,59 +372,60 @@ export function createRotation(
     if (candidateModels.length === 0)
       throw new Error("gemini: no models configured");
     if (keyCount === 0) throw new Error("gemini: no api keys configured");
-    const start = cursor;
-    cursor = (cursor + 1) % keyCount;
-    // Model-major: every key for the preferred model before the next model,
-    // so an operator's first choice is genuinely exhausted before we move off
-    // it. The keys themselves rotate so the load spreads across projects.
-    const pairs = candidateModels.flatMap((model) =>
-      Array.from({ length: keyCount }, (_, n) => ({
-        model,
-        key: (start + n) % keyCount,
-      })),
-    );
 
     let last: unknown;
     for (let round = 1; round <= ROTATION_ROUNDS; round += 1) {
-      const ready = pairs.filter(
-        (p) => (coolUntil.get(slot(p.model, p.key)) ?? 0) <= Date.now(),
+      // KEY-MAJOR (owner, 2026-12-09): the first key where some model of this
+      // call still has its day. An error goes to the next model on the SAME
+      // key, never to another key, so no request is swept across projects.
+      const key = Array.from({ length: keyCount }, (_, k) => k).find((k) =>
+        candidateModels.some((m) => !ledger.spent(m, k)),
+      );
+      if (key === undefined) {
+        throw new GeminiDaySpent(
+          `gemini: ${label} — every model has spent its day on all ${keyCount} key(s) ` +
+            `(${candidateModels.join(", ")}); the quotas reset at midnight Pacific`,
+        );
+      }
+      const usable = candidateModels.filter((m) => !ledger.spent(m, key));
+      const ready = usable.filter(
+        (m) => (coolUntil.get(slot(m, key)) ?? 0) <= Date.now(),
       );
       if (ready.length === 0) {
-        const soonest = Math.min(
-          ...pairs.map((p) => coolUntil.get(slot(p.model, p.key)) ?? 0),
-        );
+        const soonest = Math.min(...usable.map((m) => coolUntil.get(slot(m, key)) ?? 0));
         const wait = Math.max(0, soonest - Date.now());
         if (wait > MAX_COOLDOWN_WAIT_MS) break; // nothing usable soon — say so
         log?.(
-          `gemini: ${label} — every model/key pair is cooling, waiting ${Math.round(wait / 1000)}s`,
+          `gemini: ${label} — every model on key ${key + 1}/${keyCount} is cooling, waiting ${Math.round(wait / 1000)}s`,
         );
         await new Promise((resolve) => setTimeout(resolve, wait));
         continue;
       }
-      let announced = "";
-      for (const { model, key } of ready) {
+      for (const model of ready) {
         try {
           return await send(model, key);
         } catch (err: unknown) {
           const retry = retryableAfter(err);
           if (retry === null) throw err;
-          last = err;
-          coolUntil.set(slot(model, key), Date.now() + retry.waitMs);
-          // One line per MODEL-AND-REASON, not per key: twelve keys would
-          // otherwise put twelve near-identical lines in the log for every
-          // refused call. The reason is named so a sick network reads as a
-          // network problem instead of hiding behind "rate-limited".
-          if (announced !== `${model}|${retry.reason}`) {
-            announced = `${model}|${retry.reason}`;
-            log?.(
-              `gemini: ${label} — ${model} ${retry.reason} on key ${key + 1}/${keyCount}, trying its other keys`,
+          if (retry.reason === "dead key") {
+            throw new GeminiKeyDead(
+              `gemini: ${label} — key ${key + 1}/${keyCount} is dead (${describeError(err)}); ` +
+                "the ring does not move to another key on an error",
             );
           }
+          last = err;
+          if (retry.reason === "daily limit") ledger.spend(model, key);
+          else coolUntil.set(slot(model, key), Date.now() + retry.waitMs);
+          // The reason is named so a sick network reads as a network problem
+          // instead of hiding behind "rate-limited".
+          log?.(
+            `gemini: ${label} — ${model} ${retry.reason} on key ${key + 1}/${keyCount}, trying its next model`,
+          );
         }
       }
     }
     throw new GeminiExhausted(
-      `gemini: ${label} — every model failed on all ${keyCount} key(s) across ` +
+      `gemini: ${label} — every model failed on the key in use across ` +
         `${ROTATION_ROUNDS} rounds (${candidateModels.join(", ")}); last error: ` +
         `${describeError(last)}`,
     );
@@ -437,7 +474,12 @@ export function createGeminiLlm(cfg: GeminiLlmConfig): LlmClient {
         },
       }),
   );
-  const rotate = createRotation(cfg.models, ring.length, cfg.log);
+  const rotate = createRotation(
+    cfg.models,
+    ring.length,
+    dayLedger(process.env.GEMINI_DAY_LEDGER, cfg.apiKeys, () => Date.now()),
+    cfg.log,
+  );
   const pin = (candidate: string | undefined): string | undefined =>
     candidate === undefined || candidate.trim() === "" ? undefined : candidate;
 
