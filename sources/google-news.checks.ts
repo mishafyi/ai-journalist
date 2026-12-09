@@ -1,5 +1,12 @@
+import { readFileSync } from "node:fs";
 import {
   dedupeTrending,
+  fetchTopStoriesPage,
+  GN_TOP_STORIES,
+  GoogleNewsFetchError,
+  googleNewsTopicPageUrl,
+  NoTopStoriesError,
+  parseTopStoriesPage,
   parseCoverageFeed,
   fetchSiteStories,
   fetchTopicStories,
@@ -187,21 +194,6 @@ async function main(): Promise<void> {
     prioritized.length === 1 && prioritized[0].leadOutlet === "BBC" && prioritized[0].rank === 1,
     JSON.stringify(prioritized));
 
-  // Live smoke — one real topic feed must parse ≥5 items. SKIPs cleanly
-  // offline (datagod-drift pattern) so the normal gate never needs the network.
-  try {
-    const res = await fetch(googleNewsTopicUrl("WORLD", GN_US), { signal: AbortSignal.timeout(15_000) });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const live = await parseTopicStories(await res.text());
-    ok("live WORLD topic feed parses ≥5 items with non-empty headlines",
-      live.length >= 5 && live.every((s) => s.headline !== ""),
-      `got ${live.length} items`);
-  } catch (err: unknown) {
-    process.stdout.write(
-      `SKIP google-news live topic smoke — feed unreachable (${String(err).slice(0, 80)}); this check needs the network\n`,
-    );
-  }
-
   // ── Coverage lookup: the <source url> attribute is the whole point ────────
   // rss-parser flattens <source url="…">Reuters</source> to "Reuters" and
   // drops the url, which silently returned an empty cluster for every story.
@@ -301,6 +293,45 @@ async function main(): Promise<void> {
     })) === "", "");
   ok("the coverage feed keeps each item's stub link for the resolver",
     (await parseCoverageFeed(COVERAGE_XML)).every((c) => typeof c.stub === "string"), "");
+
+  // ── The Top Stories page (news.google.com/topics/…, which robots.txt allows).
+  // Fixture: the page saved 2026-12-08, its three data blocks cut to three stories.
+  const TOP_PAGE = readFileSync(new URL("./fixtures/gn-top-stories.html", import.meta.url), "utf8");
+  const topPage = parseTopStoriesPage(TOP_PAGE);
+  ok("the page's stories parse, in page order", topPage.length === 3 && topPage.map((s) => s.rank).join(",") === "1,2,3", JSON.stringify(topPage.map((s) => s.rank)));
+  ok("each story carries Google's story id", topPage.every((s) => (s.storyId ?? "").startsWith("CAAq")), JSON.stringify(topPage.map((s) => s.storyId)));
+  ok("the first story has several outlets", (topPage[0]?.coverage.length ?? 0) >= 2, String(topPage[0]?.coverage.length));
+  const topEntries = topPage.flatMap((s) => s.coverage);
+  ok("every article links its publisher, never Google",
+    topEntries.every((c) => /^https:\/\/(?!news\.google\.com)/.test(c.url ?? "")), JSON.stringify(topEntries.map((c) => c.url)));
+  ok("every article has its headline, outlet and time",
+    topEntries.every((c) => c.headline !== "" && c.outlet !== "" && typeof c.publishedAt === "number"), JSON.stringify(topEntries.slice(0, 2)));
+  ok("a story's headline and lead outlet come from the page", topPage.every((s) => s.headline !== "" && s.leadOutlet !== ""), JSON.stringify(topPage.map((s) => [s.headline, s.leadOutlet])));
+  let topThrew = false;
+  try {
+    parseTopStoriesPage("<html></html>");
+  } catch (err: unknown) {
+    topThrew = err instanceof NoTopStoriesError;
+  }
+  ok("a page with no stories throws, never returns an empty list", topThrew, "");
+  ok("the page URL is the /topics/ path robots.txt allows",
+    googleNewsTopicPageUrl(GN_TOP_STORIES, GN_US) === "https://news.google.com/topics/CAAqJggKIiBDQkFTRWdvSUwyMHZNRFZxYUdjU0FtVnVHZ0pWVXlnQVAB?hl=en-US&gl=US&ceid=US%3Aen",
+    googleNewsTopicPageUrl(GN_TOP_STORIES, GN_US));
+  let topSent: { url: string; ua: string } = { url: "", ua: "" };
+  const topFetch = (async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    topSent = { url: String(input), ua: new Headers(init?.headers).get("user-agent") ?? "" };
+    return new Response(TOP_PAGE, { status: 200 });
+  }) as typeof fetch;
+  const topFetched = await fetchTopStoriesPage({ topicId: GN_TOP_STORIES, edition: GN_US, fetchImpl: topFetch, userAgent: "LorienTimes/1.0 (+https://lorientimes.com)" });
+  ok("the fetch reads the page with the agent it is given", topFetched.length === 3 && topSent.url === googleNewsTopicPageUrl(GN_TOP_STORIES, GN_US) && topSent.ua === "LorienTimes/1.0 (+https://lorientimes.com)", JSON.stringify(topSent));
+  let topRefused: unknown = null;
+  try {
+    await fetchTopStoriesPage({ topicId: GN_TOP_STORIES, edition: GN_US, fetchImpl: (async (): Promise<Response> => new Response("busy", { status: 503 })) as typeof fetch, userAgent: "x" });
+  } catch (err: unknown) {
+    topRefused = err;
+  }
+  ok("a refused fetch throws GoogleNewsFetchError with the status and URL",
+    topRefused instanceof GoogleNewsFetchError && topRefused.status === 503 && topRefused.url.startsWith("https://news.google.com/topics/"), String(topRefused));
 
   if (failures > 0) {
     process.exitCode = 1;

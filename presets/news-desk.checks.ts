@@ -1,4 +1,4 @@
-import { DATA_PLAYS, FRED_TITLES, AUDIT_MODEL, AUDIT_TEMPERATURE, READABILITY_RULES, originalStoryOf, PERSONAS, SERP_TITLE_CHARS, auditColumn, pickVoice, protectedNames, checkAuthorVersionContract, createNewsDesk, evidenceWordCap, fredChartUrl, isEnglishHeadline, pickHeadline, stripFurniture, translateHeadline, validateHeadline, voiceBlock, withVoice } from "./news-desk";
+import { DATA_PLAYS, FRED_TITLES, AUDIT_MODEL, AUDIT_TEMPERATURE, READABILITY_RULES, originalStoryOf, PERSONAS, SERP_TITLE_CHARS, auditColumn, pickVoice, tagStory, protectedNames, checkAuthorVersionContract, createNewsDesk, evidenceWordCap, fredChartUrl, isEnglishHeadline, pickHeadline, stripFurniture, translateHeadline, validateHeadline, voiceBlock, withVoice } from "./news-desk";
 import { readRules } from "../rules";
 import type { NewsDeskKnobs } from "./news-desk";
 import { NO_PARALLEL_PHRASE } from "../gates";
@@ -1455,11 +1455,44 @@ async function echoChecks(): Promise<void> {
   process.stdout.write("news-desk echo checks: all green\n");
 }
 
+/** tagStory is the desk's Section and Tags step, callable on its own: the
+ *  Shorts worker tags a story it never writes a column for. */
+async function tagChecks(): Promise<void> {
+  let failures = 0;
+  const ok = (name: string, cond: boolean, detail: string): void => {
+    if (cond) process.stdout.write(`PASS ${name}\n`);
+    else {
+      failures += 1;
+      process.stdout.write(`FAIL ${name} — ${detail}\n`);
+    }
+  };
+  let prompt = "";
+  const tagger: LlmClient = {
+    complete: async (): Promise<string> => "unused",
+    completeStructured: async <T,>(a: { messages: { content: string }[]; schema: { parse(v: unknown): T } }): Promise<T> => {
+      prompt = a.messages.map((m) => m.content).join("\n");
+      return a.schema.parse({ tags: ["Iran Talks", "iran talks", "Oman"], section: "World" });
+    },
+  };
+  const tagged = await tagStory({ llm: tagger, headline: "Iran and the US talk in Oman", evidence: "Envoys met in Muscat." });
+  ok("tags come back lowercase and deduplicated, with the section",
+    JSON.stringify(tagged) === JSON.stringify({ tags: ["iran talks", "oman"], section: "World" }), JSON.stringify(tagged));
+  ok("the call carries the tag rules, the story and the sections",
+    prompt.includes(readRules("tags")) && prompt.includes("Story: Iran and the US talk in Oman") && prompt.includes("Envoys met in Muscat.") && prompt.includes("Science & Health"), prompt.slice(0, 300));
+
+  if (failures > 0) {
+    process.exitCode = 1;
+    return;
+  }
+  process.stdout.write("news-desk tag checks: all green\n");
+}
+
 orchestrationChecks()
   .then(() => auditChecks())
   .then(() => voiceChecks())
   .then(() => translateHeadlineChecks())
   .then(() => echoChecks())
+  .then(() => tagChecks())
   .catch((err: unknown) => {
     process.stderr.write(`news-desk.checks failed: ${String(err)}\n`);
     process.exit(1);

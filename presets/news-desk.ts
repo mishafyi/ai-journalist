@@ -632,6 +632,34 @@ export function withVoice(llm: LlmClient, voice: PersonaProfile): LlmClient {
   };
 }
 
+/** The Section and Tags step: one schema-constrained call for the story's
+ *  tags and its section, on whatever client the caller passes (the desk's is
+ *  voiced). Shared by the desk and the Shorts worker, which tags a story it
+ *  never writes a column for.
+ *
+ *  The schema is PERMISSIVE ON PURPOSE, then shaped in code. The bounds used
+ *  to live in it (max(28) per tag, max(10) tags), and zod rejects the WHOLE
+ *  object when one element misses, so a single over-long tag discarded the
+ *  section too: 18% of the archive ended up with no tags AND no section.
+ *  Length and count are preferences, enforced by trimming what came back; no
+ *  length cap (operator, 2026-09-13: "remove limits"), since the consumers
+ *  with their own limits (YouTube's 30 per tag) filter at their own boundary. */
+export async function tagStory(args: { llm: LlmClient; headline: string; evidence: string }): Promise<{ tags: string[]; section: Section }> {
+  const tagged = await args.llm.completeStructured({
+    messages: [
+      { role: "system", content: `You tag news stories for a newspaper's tag pages, search and video desk.\n\nRULES:\n${TAG_RULES}` },
+      { role: "user", content: `Story: ${args.headline}\n\nEvidence:\n${args.evidence}\n\nSECTIONS: ${SECTIONS.join(", ")}` },
+    ],
+    schema: z.object({ tags: z.array(z.string().min(2)).min(1).max(30), section: z.enum(SECTIONS) }),
+    schemaName: "story_tags",
+    temperature: 0,
+  });
+  return {
+    tags: [...new Set(tagged.tags.map((t) => t.toLowerCase().trim()).filter((t) => t !== ""))].slice(0, 10),
+    section: tagged.section,
+  };
+}
+
 /** The Voice Pick (operator, 2026-09-19): once a story is certain to be
  *  written, one cheap call on the desk's own model list reads every headline
  *  its coverage printed and each columnist's method, priors, voice and rules —
@@ -2216,39 +2244,8 @@ export function createNewsDesk(opts: {
           let tags: readonly string[] = [];
           let section = "";
           try {
-            const tagged = await llm.completeStructured({
-              messages: [
-                { role: "system", content: `You tag news stories for a newspaper's tag pages, search and video desk.\n\nRULES:\n${TAG_RULES}` },
-                {
-                  role: "user",
-                  content: `Story: ${story.headline}\n\nEvidence:\n${evidence}\n\nSECTIONS: ${SECTIONS.join(", ")}`,
-                },
-              ],
-              // PERMISSIVE ON PURPOSE, then shaped in code below. The bounds
-              // used to live here — max(28) per tag, max(10) tags — and zod
-              // rejects the WHOLE object when any one element misses, so a
-              // single over-long tag discarded the section too. That is how
-              // 18% of the archive ended up with no tags AND no section,
-              // appearing on no section page and no tag page at all: an
-              // article was thrown away over a tag that was four characters
-              // long. Length and count are preferences, not correctness, so
-              // they are enforced by trimming what came back.
-              schema: z.object({ tags: z.array(z.string().min(2)).min(1).max(30), section: z.enum(SECTIONS) }),
-              schemaName: "story_tags",
-              temperature: 0,
-            });
-            tags = [
-              ...new Set(
-                tagged.tags
-                  .map((t) => t.toLowerCase().trim())
-                  // No length cap (operator, 2026-09-13: "remove limits"): the
-                  // old 28 silently discarded any topic phrase, and a tag is
-                  // for the tag page and the footage search — the consumers
-                  // with their own limits (YouTube's 30 per tag) filter for
-                  // themselves at their own boundary.
-                  .filter((t) => t !== ""),
-              ),
-            ].slice(0, 10);
+            const tagged = await tagStory({ llm, headline: story.headline, evidence });
+            tags = tagged.tags;
             section = tagged.section;
             recordArtifact?.("tags", `${section} — ${tags.join(", ")}`);
           } catch (err: unknown) {

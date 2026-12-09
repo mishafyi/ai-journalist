@@ -214,6 +214,17 @@ function shuffled<T>(items: readonly T[]): T[] {
   return out;
 }
 
+/** 13. slugify — lowercase, strip diacritics, collapse to hyphens. The whole
+ *  title, never cut (operator, 2026-09-19). */
+export function slugify(title: string): string {
+  return title
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
 /**
  * Assemble a complete, working `EngineInternals` from the four essential ports
  * plus optional overrides. The returned carrier drives `runPipeline`'s Phase-2
@@ -499,16 +510,6 @@ export function createDefaultInternals(
   // ── 12. Phase-2 generation — the REAL runGeneration, board generic bound here.
   const generate = (plan: Plan): Promise<GeneratedArticle> =>
     runGeneration(plan, pipelineDeps);
-
-  // ── 13. slugify — lowercase, strip diacritics, collapse to hyphens. The
-  // whole title, never cut (operator, 2026-09-19).
-  const slugify = (title: string): string =>
-    title
-      .toLowerCase()
-      .normalize("NFKD")
-      .replace(/[̀-ͯ]/g, "")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "");
 
   // ── 14. finalizePost — wrap the article in the GeneratedPost envelope with a
   //      random byline + the live run telemetry snapshot.

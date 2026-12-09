@@ -14,6 +14,7 @@
  */
 import Parser from "rss-parser";
 import * as cheerio from "cheerio";
+import JSON5 from "json5";
 import { trigramSimilarity } from "../primitives";
 
 export interface GnEdition {
@@ -30,6 +31,10 @@ export interface CoverageEntry {
   /** Google News's link for this outlet's article (a JS stub; `resolveCoverageUrl`
    *  decodes it to the publisher's URL). Absent when the feed carries none. */
   link?: string;
+  /** The publisher's own URL, as the Top Stories page lists it. */
+  url?: string;
+  /** When the article ran, in epoch seconds (the Top Stories page). */
+  publishedAt?: number;
 }
 
 export interface TrendingStory {
@@ -48,6 +53,8 @@ export interface TrendingStory {
   /** Google News's link for the lead outlet's article (a JS stub, decoded by
    *  `resolveCoverageUrl`). Absent when the item carries none. */
   link?: string;
+  /** Google's id for the story cluster (its news.google.com/stories/<id> page). */
+  storyId?: string;
 }
 
 export function googleNewsTopUrl(edition: GnEdition): string {
@@ -63,6 +70,113 @@ export const GN_TOP_STORIES = "CAAqJggKIiBDQkFTRWdvSUwyMHZNRFZxYUdjU0FtVnVHZ0pWV
 
 export function googleNewsTopicIdUrl(topicId: string, edition: GnEdition): string {
   return `https://news.google.com/rss/topics/${encodeURIComponent(topicId)}?hl=${edition.hl}&gl=${edition.gl}&ceid=${encodeURIComponent(edition.ceid)}`;
+}
+
+// ───────────────────────────────────────────────────────────────────────────
+// The Top Stories PAGE. news.google.com/robots.txt allows /topics/ and
+// /stories/ to every agent and disallows /rss/, /read/ and /api/, so the page,
+// not the feeds above, is what an honest crawler may read. Its stories sit in
+// the AF_initDataCallback blocks Google's own scripts boot from.
+// ───────────────────────────────────────────────────────────────────────────
+
+export function googleNewsTopicPageUrl(topicId: string, edition: GnEdition): string {
+  return `https://news.google.com/topics/${encodeURIComponent(topicId)}?hl=${edition.hl}&gl=${edition.gl}&ceid=${encodeURIComponent(edition.ceid)}`;
+}
+
+/** The page parsed and held no story: Google changed its layout. Never an
+ *  empty list, which would read as a quiet news day. */
+export class NoTopStoriesError extends Error {
+  constructor() {
+    super("google-news: the Top Stories page held no story — its layout may have changed");
+    this.name = "NoTopStoriesError";
+  }
+}
+
+/** Google answered the page request with a non-2xx status. */
+export class GoogleNewsFetchError extends Error {
+  readonly url: string;
+  readonly status: number;
+  readonly body: string;
+  constructor(url: string, status: number, body: string) {
+    super(`google-news: HTTP ${status} fetching ${url}${body === "" ? "" : ` — ${body}`}`);
+    this.name = "GoogleNewsFetchError";
+    this.url = url;
+    this.status = status;
+    this.body = body;
+  }
+}
+
+const AF_CALL = "AF_initDataCallback(";
+
+/** One article in the page data: [2] title, [4][0] published (epoch seconds),
+ *  [6] publisher URL, [10][2] outlet. [8] is its photo, served from
+ *  news.google.com/api/, which robots.txt disallows, so it is never read. */
+function articleOf(v: unknown): CoverageEntry | null {
+  if (!Array.isArray(v)) return null;
+  const title: unknown = v[2];
+  const url: unknown = v[6];
+  const publisher: unknown = v[10];
+  const outlet: unknown = Array.isArray(publisher) ? publisher[2] : undefined;
+  const ran: unknown = Array.isArray(v[4]) ? v[4][0] : undefined;
+  if (typeof title !== "string" || title === "" || typeof outlet !== "string" || outlet === "") return null;
+  if (typeof url !== "string" || !url.startsWith("https://") || url.startsWith("https://news.google.com/")) return null;
+  return { headline: title, outlet, url, ...(typeof ran === "number" ? { publishedAt: ran } : {}) };
+}
+
+/** A story cluster: [0] its lead article, [1] the rest, each wrapped in an
+ *  array, [2] the story id, [8] Google's headline for the story. */
+function storyOf(c: readonly unknown[]): TrendingStory | null {
+  const id: unknown = c[2];
+  if (typeof id !== "string" || !id.startsWith("CAAq")) return null;
+  const more: unknown = c[1];
+  const wrapped: unknown[] = Array.isArray(more) ? more : [];
+  const coverage = [c[0], ...wrapped.map((w: unknown): unknown => (Array.isArray(w) ? w[0] : null))]
+    .map(articleOf)
+    .filter((a): a is CoverageEntry => a !== null);
+  const [lead] = coverage;
+  if (lead === undefined) return null;
+  const title: unknown = c[8];
+  return { rank: 0, storyId: id, headline: typeof title === "string" && title !== "" ? title : lead.headline, leadOutlet: lead.outlet, coverage };
+}
+
+/** Depth-first over the page data, in page order; a story is not descended into. */
+function collectStories(v: unknown, found: Map<string, TrendingStory>): void {
+  if (!Array.isArray(v)) return;
+  const story = storyOf(v);
+  if (story !== null) {
+    if (story.storyId !== undefined && !found.has(story.storyId)) found.set(story.storyId, story);
+    return;
+  }
+  for (const item of v) collectStories(item, found);
+}
+
+/** Every story on a saved or fetched Top Stories page, ranked in page order. */
+export function parseTopStoriesPage(html: string): TrendingStory[] {
+  const $ = cheerio.load(html);
+  const found = new Map<string, TrendingStory>();
+  for (const el of $("script").toArray()) {
+    const text = $(el).text().trim();
+    if (!text.startsWith(AF_CALL)) continue;
+    // The argument is a JS object literal (unquoted keys, single quotes), not
+    // JSON; JSON5 reads it without ever running the page's code.
+    const call: unknown = JSON5.parse(text.slice(AF_CALL.length, text.lastIndexOf(")")));
+    if (typeof call === "object" && call !== null && "data" in call) collectStories(call.data, found);
+  }
+  if (found.size === 0) throw new NoTopStoriesError();
+  return [...found.values()].map((s, i) => ({ ...s, rank: i + 1 }));
+}
+
+/** One GET of the page, with the agent the caller names. */
+export async function fetchTopStoriesPage(args: {
+  topicId: string;
+  edition: GnEdition;
+  fetchImpl: typeof fetch;
+  userAgent: string;
+}): Promise<TrendingStory[]> {
+  const url = googleNewsTopicPageUrl(args.topicId, args.edition);
+  const res = await args.fetchImpl(url, { headers: { "User-Agent": args.userAgent }, signal: AbortSignal.timeout(15_000) });
+  if (!res.ok) throw new GoogleNewsFetchError(url, res.status, (await res.text()).slice(0, 500));
+  return parseTopStoriesPage(await res.text());
 }
 
 const parser = new Parser({ timeout: 15_000 });
