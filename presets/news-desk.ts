@@ -475,7 +475,8 @@ const HYPOTHESIS_RULES = readRules("dossier-hypotheses");
 export function splitHeadlineLines(text: string): { headline: string | null; dek: string | null; column: string } {
   let headline: string | null = null;
   let dek: string | null = null;
-  const lines = text.split("\n");
+  // A headline on the line under its label belongs to it.
+  const lines = text.replace(/^(\**\s*(?:HEADLINE|DEK)\s*\**\s*:\s*\**)\s*\n\s*(?=\S)/gim, "$1 ").split("\n");
   const labelled = /^\**\s*(HEADLINE|DEK)\s*\**\s*:/i;
   // A hand-off line ("Here is the audited column:") before the labels goes with them.
   const first = lines.findIndex((l) => labelled.test(l.trim()));

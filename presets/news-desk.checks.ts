@@ -891,6 +891,10 @@ async function orchestrationChecks(): Promise<void> {
   ok("splitHeadlineLines: the labelled lines, bold and quotes stripped, a hand-off line dropped",
     split.headline === "Jerome Powell finally chose credibility" && split.dek === "The Federal Reserve raised rates." && split.column === "## A chapter\n\nBody.",
     JSON.stringify(split));
+  const under = splitHeadlineLines("**HEADLINE:**\nSenate passes the budget\n\nThe Senate voted.");
+  ok("splitHeadlineLines: a headline on the line under its label",
+    under.headline === "Senate passes the budget" && under.column === "The Senate voted.",
+    JSON.stringify(under));
   ok("splitHeadlineLines: a reply with no labels is all column",
     JSON.stringify(splitHeadlineLines("## A chapter\n\nBody.")) === JSON.stringify({ headline: null, dek: null, column: "## A chapter\n\nBody." }),
     JSON.stringify(splitHeadlineLines("## A chapter\n\nBody.")));
