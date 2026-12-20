@@ -1202,6 +1202,10 @@ function properNounsOf(text: string): Set<string> {
  *  on its own. */
 const QUOTATION = /["“]([^"”]{4,})["”]|(?<![A-Za-z])['‘]([^'’]{4,}?)['’](?![A-Za-z])/g;
 
+/** Every number in a text by its digits alone, as a headline's is checked:
+ *  "150,000" was refused on a story whose reports print it (2026-12-20). */
+const digitsOf = (text: string): string => (text.match(/\d[\d,.]*/g) ?? []).map((number) => number.replace(/[^0-9]/g, "")).join(" ");
+
 function unsupportedClaims(text: string, hay: string, hayDigits: string, hayNames: string): string[] {
   const failures: string[] = [];
   // A number is always a claim.
@@ -1300,7 +1304,7 @@ export function validateDek(candidate: string, args: { body: string; sourceHeadl
   if (/\n/.test(d)) failures.push("more than one paragraph");
   if (stripFurniture(d) !== d) failures.push("opens with a label");
   if (norm(d).includes(norm(args.personaName))) failures.push("names the columnist");
-  failures.push(...unsupportedClaims(d, hay, hay.replace(/[^0-9]/g, " "), norm(text.replace(/['’-]/g, ""))));
+  failures.push(...unsupportedClaims(d, hay, digitsOf(text), norm(text.replace(/['’-]/g, ""))));
   return failures;
 }
 
@@ -1313,7 +1317,7 @@ export function validateHeadline(
   const sources = typeof args.sourceHeadline === "string" ? [args.sourceHeadline] : args.sourceHeadline;
   const sourceText = sources.join(" ");
   const hay = norm(`${args.body} ${sourceText}`);
-  const hayDigits = hay.replace(/[^0-9]/g, " ");
+  const hayDigits = digitsOf(`${args.body} ${sourceText}`);
   // Names are matched with apostrophes and hyphens removed on BOTH sides,
   // because a name token is compared letters-only. Without it "the
   // Commission's climbdown" normalises to "commission s" and "Mette-Marit"

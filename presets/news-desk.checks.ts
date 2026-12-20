@@ -990,6 +990,12 @@ async function orchestrationChecks(): Promise<void> {
     vh("Brussels blinked on all 12 categories, and Beijing collected").length === 0,
     vh("Brussels blinked on all 12 categories, and Beijing collected").join("; "));
 
+  // A number is one however it is printed (2026-12-20).
+  for (const h of ["Lebanese army arrests shooter as 150,000 rally in Beirut", "Beirut prices rise 3.5% as Hezbollah supporters rally"]) {
+    const found = validateHeadline(h, { body: "More than 150,000 Hezbollah supporters rallied in Beirut, where prices rose 3.5%. The Lebanese army arrested a shooter.", sourceHeadline: "Protest in Lebanon", personaName: "Elena Rossi", maxChars: 70 });
+    ok(`a number with a comma or a point is found in the column: ${h}`, found.length === 0, found.join("; "));
+  }
+
   // The compose context is now the WHOLE cluster (operator, 2026-08-30: "feed
   // all headlines from qualified sources"), so validateHeadline accepts the
   // wire list: a name any qualified wire printed is admissible, and echoing
