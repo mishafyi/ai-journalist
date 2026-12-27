@@ -171,7 +171,7 @@ async function main(): Promise<void> {
             code: 429,
             status: "RESOURCE_EXHAUSTED",
             message: "Quota exceeded",
-            details: [{ violations: [{ quotaId: "EmbedContentRequestsPerDayPerProjectPerModel-FreeTier" }] }],
+            details: [{ "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [{ quotaId: "EmbedContentRequestsPerDayPerProjectPerModel-FreeTier" }] }],
           },
         }, 429);
       }
