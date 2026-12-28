@@ -136,7 +136,7 @@ export function createFirecrawlSearch(opts: {
   });
   const searchDefaults = opts.searchDefaults;
   const pace = createPacer(opts.minIntervalMs ?? 0);
-  const pageOptions: ScrapeOptions = {
+  const pageOptions: NonNullable<Parameters<Firecrawl["search"]>[1]>["scrapeOptions"] = {
     formats: ["markdown"],
     onlyMainContent: true,
     excludeTags: ["[role=navigation]", "[role=banner]", "[role=contentinfo]"],
