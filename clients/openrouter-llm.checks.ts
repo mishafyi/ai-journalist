@@ -43,7 +43,7 @@ async function checkPreferredModel(): Promise<void> {
         return;
       }
       asked.push(JSON.parse(raw) as Record<string, unknown>);
-      res.end(JSON.stringify({ id: "gen-1", object: "chat.completion", created: 1, model: "best/writer:free", system_fingerprint: null, choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: '{"line":"The river rose."}' } }] }));
+      res.end(JSON.stringify({ id: "gen-1", object: "chat.completion", created: 1, model: "a/one:free", system_fingerprint: null, choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: '{"line":"The river rose."}' } }] }));
     });
   });
   await new Promise<void>((up) => { server.listen(0, "127.0.0.1", up); });
@@ -55,6 +55,7 @@ async function checkPreferredModel(): Promise<void> {
   const [request] = asked;
   const checks: [string, boolean][] = [
     ["a structured answer is parsed", out.line === "The river rose."],
+    ["it tells which of the models named wrote the answer", llm.answeredBy() === "a/one:free"],
     ["one request names the preferred model first, then the week's best, three at most", JSON.stringify(request.models) === JSON.stringify(["best/writer:free", "a/one:free", "b/two:free"]) && asked.length === 1],
     ["only providers that take the schema are asked", (request.provider as { require_parameters?: boolean }).require_parameters === true],
     ["the ranking is of free models that give structured answers", listed.length === 1 && listed[0].includes("top-weekly") && listed[0].includes("structured_outputs")],

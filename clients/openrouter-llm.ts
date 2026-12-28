@@ -274,6 +274,8 @@ export interface OpenRouterLlmClient extends LlmClient {
    *  measure one call or pipeline stage. Failed/retried calls never return a
    *  response, so they are not counted. */
   usage(): OpenRouterUsageTotals;
+  /** The model that wrote the last answer, undefined before one: a request can name several (preferredModel). */
+  answeredBy(): string | undefined;
 }
 
 /**
@@ -340,6 +342,8 @@ export function createOpenRouterLlm(opts: {
     cachedTokens: 0,
     totalTokens: 0,
   };
+
+  let lastModel: string | undefined;
 
   /** Ids that burned their full retry budget on THIS client — skipped + advanced past. */
   const deadModels = new Set<string>();
@@ -415,6 +419,7 @@ export function createOpenRouterLlm(opts: {
       );
     }
     recordUsage(totals, response);
+    lastModel = response.model;
     const content = response.choices[0]?.message?.content;
     const text = typeof content === "string" ? content : "";
     // A structurally valid but EMPTY/whitespace completion is a provider glitch.
@@ -462,6 +467,7 @@ export function createOpenRouterLlm(opts: {
       );
     }
     recordUsage(totals, response);
+    lastModel = response.model;
     const content = response.choices[0]?.message?.content;
     const text = typeof content === "string" ? content : "";
     if (!text.trim()) {
@@ -504,6 +510,9 @@ export function createOpenRouterLlm(opts: {
     },
     usage() {
       return { ...totals };
+    },
+    answeredBy() {
+      return lastModel;
     },
   };
 }
