@@ -22,11 +22,11 @@
  * Nothing here is required to use the engine — `writeArticle({ llm, search })`
  * takes the clients directly. This is the convenience layer for CLIs and demos.
  */
-import { createOpenRouterLlm } from "./openrouter-llm";
-import { createOllamaLlm } from "./ollama-llm";
-import { createFirecrawlSearch } from "./firecrawl-search";
-import { createSearxngSearch } from "./searxng-search";
-import type { LlmClient, SearchClient } from "../ports";
+import { createOpenRouterLlm } from "./openrouter-llm.ts";
+import { createOllamaLlm } from "./ollama-llm.ts";
+import { createFirecrawlSearch } from "./firecrawl-search.ts";
+import { createSearxngSearch } from "./searxng-search.ts";
+import type { LlmClient, SearchClient } from "../ports.ts";
 
 /** Which provider a resolver chose, so a CLI can show it rather than guess. */
 export interface Resolved<T> {

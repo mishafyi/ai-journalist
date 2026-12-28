@@ -16,9 +16,9 @@
  * Without FIRECRAWL_API_URL it prints a SKIP line and exits 0 (this example
  * makes live calls), so it is safe to run anywhere.
  */
-import { createFirecrawlSearch } from "../clients/firecrawl-search";
-import { createNewswire, type OutletFeed } from "../sources/newswire";
-import { isTeaserContent } from "../research";
+import { createFirecrawlSearch } from "../clients/firecrawl-search.ts";
+import { createNewswire, type OutletFeed } from "../sources/newswire.ts";
+import { isTeaserContent } from "../research.ts";
 
 /** A SHORT default so `npx tsx examples/probe-feeds.ts` does something useful
  *  with no arguments. Your own list goes on the command line — this is a tool

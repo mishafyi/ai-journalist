@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+- The source runs in plain Node (22.18 and later) from a checkout: relative
+  imports carry their `.ts`, and `headlines.json` is imported with its type.
+  **Breaking:** a TypeScript project that checks the source sets
+  `allowImportingTsExtensions`.
+- Gemini client (`clients/gemini-llm.ts`): `createRing` gives the SDK's clients,
+  one a key, to a host that sends its own requests through `createRotation`; two
+  processes that write the day ledger at once no longer share a temporary file.
+- `validateHeadline` and `validateDek` take an empty `personaName` where no
+  columnist signs the story.
 - News desk: every scraped page that clears the content floor is cut down to its
   article by a Flash-Lite call (`presets/clean.ts`, `rules/clean.md`) before any
   later step reads it. A page the model says holds no article, whose cleaning

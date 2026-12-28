@@ -2,10 +2,10 @@
  *  documents read in full (stubbed end to end), connections, hypotheses, the
  *  prompt block, and its place in the column prompt.
  *  Run: npx tsx presets/dossier.checks.ts */
-import { NO_PARALLEL_PHRASE } from "../gates";
-import type { DatagodClient } from "../clients/datagod";
-import type { LlmClient } from "../ports";
-import type { PersonaProfile } from "../ports";
+import { NO_PARALLEL_PHRASE } from "../gates.ts";
+import type { DatagodClient } from "../clients/datagod.ts";
+import type { LlmClient } from "../ports.ts";
+import type { PersonaProfile } from "../ports.ts";
 import {
   composeAuthorVersion,
   dossierRecord,
@@ -14,7 +14,7 @@ import {
   projectHypotheses,
   researchPrincipals,
   sourceArticles,
-} from "./news-desk";
+} from "./news-desk.ts";
 
 let failed = 0;
 const ok = (cond: boolean, msg: string): void => {

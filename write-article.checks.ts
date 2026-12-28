@@ -17,8 +17,8 @@ import {
   looksLikeFeed,
   resolveSource,
   type ArticleInput,
-} from "./write-article";
-import type { DiscoverySignal, SignalItem } from "./ports";
+} from "./write-article.ts";
+import type { DiscoverySignal, SignalItem } from "./ports.ts";
 
 let failures = 0;
 let passes = 0;

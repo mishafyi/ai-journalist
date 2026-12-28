@@ -4,7 +4,7 @@
  * them; `createDefaultInternals` (./default) binds these so the engine writes
  * out of the box. CORE module: pure functions, no env, no I/O.
  */
-import { splitSentences } from "../text";
+import { splitSentences } from "../text.ts";
 
 /** Meta-prose signature ("here are the checks…"). */
 export const META_PROSE_RE =

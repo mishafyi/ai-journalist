@@ -24,7 +24,7 @@ import {
   figureGrounded,
   findUngroundedFigureRaws,
   withoutLinks,
-} from "./text";
+} from "./text.ts";
 
 let failures = 0;
 let passes = 0;

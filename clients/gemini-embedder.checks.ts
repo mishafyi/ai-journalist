@@ -1,5 +1,5 @@
 /** Gemini embedder batching + rotation — run: npx tsx clients/gemini-embedder.checks.ts */
-import { createGeminiEmbedder, EMBED_MODELS } from "./gemini-embedder";
+import { createGeminiEmbedder, EMBED_MODELS } from "./gemini-embedder.ts";
 
 interface EmbedRequest {
   requests?: { content?: { parts?: { text?: string }[] } }[];

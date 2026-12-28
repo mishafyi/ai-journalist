@@ -10,7 +10,7 @@
  */
 
 import * as cheerio from "cheerio";
-import { provenanceOf } from "./provenance";
+import { provenanceOf } from "./provenance.ts";
 
 const BROWSER_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36";

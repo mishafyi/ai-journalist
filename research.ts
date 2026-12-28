@@ -5,11 +5,11 @@
  * Port-pure: speaks only SearchClient/LlmClient; all knobs are arguments.
  * Everything here is OPT-IN — presets keep their cheap snippet default.
  */
-import { readRules } from "./rules";
+import { readRules } from "./rules.ts";
 import pLimit from "p-limit";
-import type { LlmClient, SearchClient, SearchResult } from "./ports";
-import { DEFAULT_BLOCKED_HOSTS, isBlockedHost } from "./news";
-import { withoutLinks } from "./text";
+import type { LlmClient, SearchClient, SearchResult } from "./ports.ts";
+import { DEFAULT_BLOCKED_HOSTS, isBlockedHost } from "./news.ts";
+import { withoutLinks } from "./text.ts";
 
 const DOUBLE_QUOTES = /[„“”«»]/g;
 const SINGLE_QUOTES = /[‚‘’‹›]/g;
@@ -52,7 +52,7 @@ export function relaxQuery(query: string): string {
 
 /** Skip-host classification is REUSED from ./news (identical list + matcher
  *  already shipped there) and re-exported for one-import consumption. */
-export { isBlockedHost, DEFAULT_BLOCKED_HOSTS } from "./news";
+export { isBlockedHost, DEFAULT_BLOCKED_HOSTS } from "./news.ts";
 
 /** Class patterns, not an offender blocklist — ported with provenance from
  *  the production adapter (they classified where a name-list classified 0/20). */

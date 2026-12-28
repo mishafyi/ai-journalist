@@ -5,7 +5,7 @@
  * the engine ships brand-clean. Requires the instance to allow `format=json`
  * (SearXNG `search.formats: [html, json]`).
  */
-import type { SearchClient, SearchResult } from "../ports";
+import type { SearchClient, SearchResult } from "../ports.ts";
 
 interface SearxngHit {
   title?: string;

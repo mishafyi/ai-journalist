@@ -29,8 +29,8 @@ import type {
   GroundingFacts,
   Source,
   TopicBrief,
-} from "../ports";
-import { parseCovered, parseFacts, parseSignal } from "../schemas";
+} from "../ports.ts";
+import { parseCovered, parseFacts, parseSignal } from "../schemas.ts";
 
 /** How many chars of a failed response body to fold into the thrown message. */
 const ERROR_BODY_SLICE = 500;

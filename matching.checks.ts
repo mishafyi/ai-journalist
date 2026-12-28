@@ -1,6 +1,6 @@
-import { createHeadlineMatcher } from "./matching";
-import { EmbeddingUnavailable } from "./ports";
-import type { Embedder } from "./ports";
+import { createHeadlineMatcher } from "./matching.ts";
+import { EmbeddingUnavailable } from "./ports.ts";
+import type { Embedder } from "./ports.ts";
 
 async function main(): Promise<void> {
   let failures = 0;

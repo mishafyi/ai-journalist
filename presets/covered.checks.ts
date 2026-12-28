@@ -1,8 +1,8 @@
 /** Covered-check: 72h window and the SAME / FOLLOWUP / NEW judgement.
  *  Run: npx tsx presets/covered.checks.ts */
-import { readRules } from "../rules";
-import { COVERED_WINDOW_MS, judgeCovered, recentCovered, withinCooldown } from "./covered";
-import type { LlmClient } from "../ports";
+import { readRules } from "../rules.ts";
+import { COVERED_WINDOW_MS, judgeCovered, recentCovered, withinCooldown } from "./covered.ts";
+import type { LlmClient } from "../ports.ts";
 
 let failed = 0;
 const ok = (name: string, cond: boolean, detail = ""): void => {

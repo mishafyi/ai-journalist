@@ -353,12 +353,12 @@ export interface EngineConfig {
 // `generate(plan)` closure. The board generic is resolved entirely adapter-side;
 // nothing board-typed crosses the port boundary.
 // ───────────────────────────────────────────────────────────────────────────
-import type { GeneratedArticle } from "./pipeline";
-import type { Plan } from "./planning";
-import type { DiscoveryDeps } from "./discovery";
-import type { DigestDeps } from "./digest";
-import type { SectionWriterDeps } from "./section-writer";
-import type { AssemblyDeps } from "./assembly";
+import type { GeneratedArticle } from "./pipeline.ts";
+import type { Plan } from "./planning.ts";
+import type { DiscoveryDeps } from "./discovery.ts";
+import type { DigestDeps } from "./digest.ts";
+import type { SectionWriterDeps } from "./section-writer.ts";
+import type { AssemblyDeps } from "./assembly.ts";
 
 export interface EngineInternals {
   /** The discovery + section-writer + assembly deps (the adapter's `blogDeps`)

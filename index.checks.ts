@@ -17,9 +17,9 @@
  * `generate` is stubbed (the gate chain is locked by pipeline.checks.ts), so the
  * check stays a pure orchestration lock.
  */
-import { runPipeline } from "./index";
-import { type Plan } from "./planning";
-import { type GeneratedArticle, type PipelineBoardCompany } from "./pipeline";
+import { runPipeline } from "./index.ts";
+import { type Plan } from "./planning.ts";
+import { type GeneratedArticle, type PipelineBoardCompany } from "./pipeline.ts";
 import {
   type DiscoverySignal,
   type EngineInternals,
@@ -30,10 +30,10 @@ import {
   type Sink,
   type Source,
   type EngineConfig,
-} from "./ports";
-import { type DiscoveryDeps } from "./discovery";
-import { type SectionWriterDeps } from "./section-writer";
-import { type AssemblyDeps } from "./assembly";
+} from "./ports.ts";
+import { type DiscoveryDeps } from "./discovery.ts";
+import { type SectionWriterDeps } from "./section-writer.ts";
+import { type AssemblyDeps } from "./assembly.ts";
 
 let failed = 0;
 let passed = 0;

@@ -9,13 +9,15 @@
  * is decided entirely there. Driving it through the SDK would test Google's
  * mood and the SDK's constructor, neither of which is ours.
  */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { ApiError } from "@google/genai";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createGeminiLlm, createRotation, dayLedger, FREE_MODELS, GeminiDaySpent, GeminiExhausted, GeminiKeyDead, isBigBudget, SERVER_ERROR_RETRY, untilPacificMidnight } from "./gemini-llm";
-import type { DayLedger } from "./gemini-llm";
-import { describeError } from "./trace";
+import { promisify } from "node:util";
+import { createGeminiLlm, createRing, createRotation, dayLedger, FREE_MODELS, GeminiDaySpent, GeminiExhausted, GeminiKeyDead, isBigBudget, SERVER_ERROR_RETRY, untilPacificMidnight } from "./gemini-llm.ts";
+import type { DayLedger } from "./gemini-llm.ts";
+import { describeError } from "./trace.ts";
 
 let failures = 0;
 const ok = (name: string, cond: boolean, detail: string): void => {
@@ -351,6 +353,14 @@ async function main(): Promise<void> {
     ok("a spent day carries to the next process through the ledger, which opens on key 2", later.join(" ") === "alpha#1", later.join(" "));
     ok("the ledger holds fingerprints, never a key", !readFileSync(file, "utf8").includes("secret"), readFileSync(file, "utf8").slice(0, 80));
     ok("a new Pacific day opens the first key again", !dayLedger(file, keys, () => Date.now() + 86_400_000).spent("alpha", 0), "alpha#0 still spent tomorrow");
+    // Several processes keep one ledger: none trips over another's write.
+    const writer = `import { dayLedger } from ${JSON.stringify(new URL("./gemini-llm.ts", import.meta.url).href)};
+      const ledger = dayLedger(${JSON.stringify(file)}, ["key-one-secret"], () => Date.now());
+      for (let i = 0; i < 150; i += 1) ledger.spend(process.argv[1] + i, 0);`;
+    const runs = await Promise.allSettled(["alpha", "beta", "gamma"].map((name) => promisify(execFile)(process.execPath, [...process.execArgv, "--input-type=module", "-e", writer, name])));
+    ok("three processes write the ledger at once", runs.every((run) => run.status === "fulfilled"), runs.map((run) => (run.status === "rejected" ? String(run.reason).slice(-300) : "")).join("\n"));
+    ok("and leave it whole, with nothing beside it", dayLedger(file, keys, () => Date.now()).spent("alpha149", 0) || dayLedger(file, keys, () => Date.now()).spent("beta149", 0) || dayLedger(file, keys, () => Date.now()).spent("gamma149", 0), readFileSync(file, "utf8").slice(0, 80));
+    ok("no part-written file stays", readdirSync(dir).join() === "day.json", readdirSync(dir).join());
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -383,6 +393,23 @@ async function main(): Promise<void> {
   ok("only Gemma has the small token budget, so a big prompt keeps Gemini 4 Hydrogen ahead",
     isBigBudget("gemini-4-hydrogen") && isBigBudget("gemini-3.8-flash") && !isBigBudget("gemma-4-31b-it"),
     `hydrogen=${isBigBudget("gemini-4-hydrogen")} flash=${isBigBudget("gemini-3.8-flash")} gemma=${isBigBudget("gemma-4-31b-it")}`);
+
+  // The SDK's clients, one a key, for a host that sends requests this client has no words for (pictures, a raw schema).
+  {
+    const real = globalThis.fetch;
+    const asked: string[] = [];
+    globalThis.fetch = async (input: string | URL | Request): Promise<Response> => {
+      asked.push(input instanceof Request ? input.url : String(input));
+      return new Response(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: "ok" }] } }] }), { status: 200, headers: { "content-type": "application/json" } });
+    };
+    try {
+      const ring = createRing(["key-one", "key-two"]);
+      const answer = await ring[1].models.generateContent({ model: "gemini-x", contents: "hi" });
+      ok("a ring holds one client a key, on v1beta, where the preview models are", ring.length === 2 && answer.text === "ok" && /\/v1beta\/models\/gemini-x:generateContent/.test(asked[0]), `${ring.length} ${asked.join()}`);
+    } finally {
+      globalThis.fetch = real;
+    }
+  }
 
   process.stdout.write(failures ? `\n${failures} FAILED\n` : "\ngemini-llm checks: all green\n");
   if (failures) process.exit(1);

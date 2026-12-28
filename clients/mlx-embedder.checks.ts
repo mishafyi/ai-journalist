@@ -2,8 +2,8 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { EmbeddingUnavailable } from "../ports";
-import { createMlxEmbedder } from "./mlx-embedder";
+import { EmbeddingUnavailable } from "../ports.ts";
+import { createMlxEmbedder } from "./mlx-embedder.ts";
 
 async function main(): Promise<void> {
   let failures = 0;

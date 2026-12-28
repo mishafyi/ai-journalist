@@ -21,7 +21,7 @@ import type {
   SignalItem,
   Source,
   TopicBrief,
-} from "../ports";
+} from "../ports.ts";
 
 export function composeSources(sources: Source[]): Source {
   const factsSource = sources.find((s) => s.gatherFacts);

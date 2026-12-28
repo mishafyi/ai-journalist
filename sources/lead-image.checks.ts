@@ -5,8 +5,8 @@
  * proxy (SKIPs without IMAGE_SEARCH_URL/IMAGE_SEARCH_KEY — CI has no key).
  * Run: npx tsx sources/lead-image.checks.ts
  */
-import { extractOgImage, fetchOgImage, pickLeadImage, searchGoogleImages } from "./lead-image";
-import type { ImageSearchConfig } from "./lead-image";
+import { extractOgImage, fetchOgImage, pickLeadImage, searchGoogleImages } from "./lead-image.ts";
+import type { ImageSearchConfig } from "./lead-image.ts";
 
 let failures = 0;
 const ok = (name: string, cond: boolean, detail: string): void => {

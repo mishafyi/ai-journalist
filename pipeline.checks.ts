@@ -37,12 +37,12 @@ import {
   neutralEnrichment,
   type PipelineDeps,
   type PipelineBoardCompany,
-} from "./pipeline";
-import { type GateDeps } from "./gates";
-import { type Plan } from "./planning";
-import { type RunContext } from "./run-context";
-import { type LlmClient } from "./ports";
-import { splitSentences } from "./text";
+} from "./pipeline.ts";
+import { type GateDeps } from "./gates.ts";
+import { type Plan } from "./planning.ts";
+import { type RunContext } from "./run-context.ts";
+import { type LlmClient } from "./ports.ts";
+import { splitSentences } from "./text.ts";
 
 let passed = 0;
 let failed = 0;

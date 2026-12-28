@@ -4,9 +4,9 @@
  * truth; a paraphrased digest would launder model text into that ground truth.
  * Writers read digests; the guards always read the RAW corpus. */
 import { z } from "zod";
-import type { LlmClient } from "./ports";
-import type { RunContext } from "./run-context";
-import type { SectionWriterDeps } from "./section-writer";
+import type { LlmClient } from "./ports.ts";
+import type { RunContext } from "./run-context.ts";
+import type { SectionWriterDeps } from "./section-writer.ts";
 
 export interface DigestDeps {
   llm: LlmClient;

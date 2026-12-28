@@ -28,9 +28,9 @@
  * no BrandProfile substitution was needed.
  */
 import { z } from "zod";
-import { type LlmClient } from "./ports";
-import { type RunContext } from "./run-context";
-import { trigramSimilarity } from "./primitives";
+import { type LlmClient } from "./ports.ts";
+import { type RunContext } from "./run-context.ts";
+import { trigramSimilarity } from "./primitives.ts";
 
 /**
  * The minimal angle shape runTitle reads (the adapter's richer `Angle` —

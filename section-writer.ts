@@ -24,8 +24,8 @@
  * back from the adapter — no import cycle.
  */
 import pLimit from "p-limit";
-import { themeOf, type Plan, type PlanSection } from "./planning";
-import { type LlmClient } from "./ports";
+import { themeOf, type Plan, type PlanSection } from "./planning.ts";
+import { type LlmClient } from "./ports.ts";
 
 /**
  * The research / system-prompt / retry helpers Phase 2 needs, injected by the

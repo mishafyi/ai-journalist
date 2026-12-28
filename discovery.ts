@@ -26,10 +26,10 @@
  * host adapter binds its own config and passes the resolved values in.
  */
 import pLimit from "p-limit";
-import { trigramSimilarity, sharesEntityEvent } from "./primitives";
-import { fetchRssHeadlines } from "./news";
-import { DiscoveryOutput, Plan } from "./planning";
-import { type DiscoverySignal, type LlmClient } from "./ports";
+import { trigramSimilarity, sharesEntityEvent } from "./primitives.ts";
+import { fetchRssHeadlines } from "./news.ts";
+import { DiscoveryOutput, Plan } from "./planning.ts";
+import { type DiscoverySignal, type LlmClient } from "./ports.ts";
 
 /**
  * A run-timeline event the orchestrator records (e.g. mapped to a host's run-log

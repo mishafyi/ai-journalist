@@ -11,10 +11,10 @@
  * (The OUTPUT — `publish(post)` — is always adopter-implemented; no Sink class
  * ships. See the README.)
  */
-export { createHttpSource, type HttpSourceConfig } from "./http";
-export { createRssSource, type RssSource, type RssSourceConfig } from "./rss";
-export { createFileSource, type FileSourceConfig } from "./file";
-export { composeSources } from "./compose";
+export { createHttpSource, type HttpSourceConfig } from "./http.ts";
+export { createRssSource, type RssSource, type RssSourceConfig } from "./rss.ts";
+export { createFileSource, type FileSourceConfig } from "./file.ts";
+export { composeSources } from "./compose.ts";
 export {
   fetchTrendingStories,
   parseTrending,
@@ -29,5 +29,5 @@ export {
   type GnEdition,
   type TrendingStory,
   type CoverageEntry,
-} from "./google-news";
-export { createNewswire, type OutletFeed, type OutletItem } from "./newswire";
+} from "./google-news.ts";
+export { createNewswire, type OutletFeed, type OutletItem } from "./newswire.ts";

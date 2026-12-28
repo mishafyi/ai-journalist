@@ -1,5 +1,5 @@
 /** Checks for schemas.ts. Run: npx tsx schemas.checks.ts */
-import { parseSignal, parseFacts, parseCovered } from "./schemas";
+import { parseSignal, parseFacts, parseCovered } from "./schemas.ts";
 let f = 0,
   p = 0;
 const ok = (n: string, c: boolean): void => {

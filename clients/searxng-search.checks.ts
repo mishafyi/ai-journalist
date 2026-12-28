@@ -10,7 +10,7 @@
  * task on a flaky network call. Named *.checks.ts so vitest's `**​/*.test.ts` CI
  * glob never picks it up (it runs via the `test:checks` find-loop instead).
  */
-import { createSearxngSearch } from "./searxng-search";
+import { createSearxngSearch } from "./searxng-search.ts";
 
 async function main(): Promise<void> {
   if (!process.env.SEARXNG_URL) {

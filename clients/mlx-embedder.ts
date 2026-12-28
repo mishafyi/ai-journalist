@@ -17,7 +17,7 @@
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { EmbeddingUnavailable, type Embedder } from "../ports";
+import { EmbeddingUnavailable, type Embedder } from "../ports.ts";
 
 export const MLX_EMBED_MODEL = "mlx-community/embeddinggemma-300m-4bit";
 export const MLX_EMBED_SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "mlx_embed.py");

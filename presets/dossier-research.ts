@@ -19,7 +19,7 @@
  * split into parts, each read in its own call — never truncated. The source
  * articles (the story's own reporting, whole) ride in every prompt.
  */
-import { readRules } from "../rules";
+import { readRules } from "../rules.ts";
 import { execFile } from "node:child_process";
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -28,8 +28,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import * as cheerio from "cheerio";
 import { z } from "zod";
-import type { DatagodClient } from "../clients/datagod";
-import type { LlmClient } from "../ports";
+import type { DatagodClient } from "../clients/datagod.ts";
+import type { LlmClient } from "../ports.ts";
 
 const run = promisify(execFile);
 

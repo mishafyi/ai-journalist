@@ -14,7 +14,7 @@
  */
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { createFirecrawlSearch, createPacer } from "./firecrawl-search";
+import { createFirecrawlSearch, createPacer } from "./firecrawl-search.ts";
 
 /** Pure, hostless, and therefore ALWAYS run — the pacer is the one piece of
  *  logic here that a missing FIRECRAWL_API_URL must not skip past. */

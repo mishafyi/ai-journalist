@@ -4,17 +4,17 @@
  * Part 2 (createNewsDesk) orchestrates: trending → resolution → floors →
  * verified parallel → ONE columnist's fused column → publish.
  */
-import { mentionsName, namesEvent, NO_PARALLEL_PHRASE } from "../gates";
-import { createHeadlineMatcher } from "../matching";
-import { withoutLinks } from "../text";
-import { cleanPage } from "./clean";
-import type { CleanedPage } from "./clean";
-import { pickLeadImage } from "../sources/lead-image";
-import type { ImageSearchConfig } from "../sources/lead-image";
-import type { LeadImage } from "../sources/lead-image";
-import { proposeParallels, verifyParallel } from "../parallels";
-import type { ParallelCandidate, VerifiedParallel } from "../parallels";
-import type { GeneratedArticle } from "../pipeline";
+import { mentionsName, namesEvent, NO_PARALLEL_PHRASE } from "../gates.ts";
+import { createHeadlineMatcher } from "../matching.ts";
+import { withoutLinks } from "../text.ts";
+import { cleanPage } from "./clean.ts";
+import type { CleanedPage } from "./clean.ts";
+import { pickLeadImage } from "../sources/lead-image.ts";
+import type { ImageSearchConfig } from "../sources/lead-image.ts";
+import type { LeadImage } from "../sources/lead-image.ts";
+import { proposeParallels, verifyParallel } from "../parallels.ts";
+import type { ParallelCandidate, VerifiedParallel } from "../parallels.ts";
+import type { GeneratedArticle } from "../pipeline.ts";
 import type {
   BrandProfile,
   CoveredTopic,
@@ -24,7 +24,7 @@ import type {
   PersonaProfile,
   SearchClient,
   Sink,
-} from "../ports";
+} from "../ports.ts";
 import {
   createResearchStack,
   extractEvidence,
@@ -32,23 +32,23 @@ import {
   isBlockedHost,
   isTeaserContent,
   DEFAULT_BLOCKED_HOSTS,
-} from "../research";
+} from "../research.ts";
 import { z } from "zod";
-import type { DatagodClient } from "../clients/datagod";
-import { DOSSIER_MODEL, RESEARCH_BUDGET_MS, budgetSpent, loadCatalogue, researchOne, researchText } from "./dossier-research";
-import type { OpenedDoc, PrincipalResearch } from "./dossier-research";
-import { fetchCoverage, fetchTrendingStories, resolveCoverageUrl, GN_US } from "../sources/google-news";
-import type { Coverage } from "../sources/google-news";
-import type { TrendingStory } from "../sources/google-news";
-import { createNewswire } from "../sources/newswire";
-import { provenanceOf } from "../sources/provenance";
-import type { OutletFeed, OutletItem } from "../sources/newswire";
-import { createDefaultInternals } from "./default";
-import { stripPreambleAndFence } from "./text-defaults";
-import { judgeCovered, recentCovered, withinCooldown } from "./covered";
-import { readRules } from "../rules";
+import type { DatagodClient } from "../clients/datagod.ts";
+import { DOSSIER_MODEL, RESEARCH_BUDGET_MS, budgetSpent, loadCatalogue, researchOne, researchText } from "./dossier-research.ts";
+import type { OpenedDoc, PrincipalResearch } from "./dossier-research.ts";
+import { fetchCoverage, fetchTrendingStories, resolveCoverageUrl, GN_US } from "../sources/google-news.ts";
+import type { Coverage } from "../sources/google-news.ts";
+import type { TrendingStory } from "../sources/google-news.ts";
+import { createNewswire } from "../sources/newswire.ts";
+import { provenanceOf } from "../sources/provenance.ts";
+import type { OutletFeed, OutletItem } from "../sources/newswire.ts";
+import { createDefaultInternals } from "./default.ts";
+import { stripPreambleAndFence } from "./text-defaults.ts";
+import { judgeCovered, recentCovered, withinCooldown } from "./covered.ts";
+import { readRules } from "../rules.ts";
 
-export { COVERED_WINDOW_MS, FOLLOWUP_COOLDOWN_MS } from "./covered";
+export { COVERED_WINDOW_MS, FOLLOWUP_COOLDOWN_MS } from "./covered.ts";
 
 
 /** The section taxonomy — modeled on the NYT / WSJ / Washington Post mastheads,
@@ -1303,11 +1303,12 @@ export function validateDek(candidate: string, args: { body: string; sourceHeadl
   if (d.split(/\s+/).length < 12) failures.push(`too short for a dek: ${d.split(/\s+/).length} words (floor 12)`);
   if (/\n/.test(d)) failures.push("more than one paragraph");
   if (stripFurniture(d) !== d) failures.push("opens with a label");
-  if (norm(d).includes(norm(args.personaName))) failures.push("names the columnist");
+  if (args.personaName !== "" && norm(d).includes(norm(args.personaName))) failures.push("names the columnist");
   failures.push(...unsupportedClaims(d, hay, digitsOf(text), norm(text.replace(/['’-]/g, ""))));
   return failures;
 }
 
+/** The headline's contract (above). `personaName` is "" where no columnist signs the story. */
 export function validateHeadline(
   candidate: string,
   args: { body: string; sourceHeadline: string | readonly string[]; personaName: string; maxChars: number },
@@ -1337,7 +1338,7 @@ export function validateHeadline(
   // columnist, so the risk it guards cannot arise, and applying it here would
   // reject exactly the terse headlines worth having.
   if (stripFurniture(h) !== h) failures.push("opens with editorial furniture we have not earned");
-  if (norm(h).includes(norm(args.personaName))) failures.push("names the columnist");
+  if (args.personaName !== "" && norm(h).includes(norm(args.personaName))) failures.push("names the columnist");
   failures.push(...unsupportedClaims(h, hay, hayDigits, hayNames));
 
   // If it merely echoes ANY wire headline, nothing was gained by writing it.

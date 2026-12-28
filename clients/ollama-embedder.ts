@@ -5,7 +5,7 @@
  * clients/** is the sanctioned SDK tree; the engine consumes only the port.
  */
 import { Ollama } from "ollama";
-import type { Embedder } from "../ports";
+import type { Embedder } from "../ports.ts";
 
 /** Attempts for an embed that died in TRANSPORT — see isTransient. */
 const TRANSPORT_ATTEMPTS = 4;

@@ -1,7 +1,7 @@
 /**
  * Checks for planning.ts — run: npx tsx planning.checks.ts
  */
-import { parseDiscovery, parsePlan, themeOf, Plan } from "./planning";
+import { parseDiscovery, parsePlan, themeOf, Plan } from "./planning.ts";
 
 let passed = 0;
 let failed = 0;

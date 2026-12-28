@@ -19,7 +19,7 @@ import {
   DEFAULT_MODEL,
   getTopFreeTextModels,
   resetModelCache,
-} from "./openrouter-llm";
+} from "./openrouter-llm.ts";
 
 /** Keyless: the real SDK against a local server, so what a structured request asks for is checked without OpenRouter. */
 async function checkPreferredModel(): Promise<void> {
@@ -72,7 +72,7 @@ async function checkPreferredModel(): Promise<void> {
   const took = Date.now() - began;
   // As in production, where the library cuts a request at 120 seconds and an answer has ten minutes: read afresh, with a limit of one second.
   process.env.OPENROUTER_CALL_TIMEOUT_MS = "1000";
-  const { createOpenRouterLlm: withShortCalls }: typeof import("./openrouter-llm") = await import(`./openrouter-llm.ts?${Date.now()}`);
+  const { createOpenRouterLlm: withShortCalls }: typeof import("./openrouter-llm.ts") = await import(`./openrouter-llm.ts?${Date.now()}`);
   delete process.env.OPENROUTER_CALL_TIMEOUT_MS;
   const thought = await write(withShortCalls({ apiKey: "k", preferredModel: "best/writer:free", answerWithinMs: 20_000, serverURL }), "Thinks for long.").then(({ line }) => line, (e: unknown) => String(e));
   const tries = (content: string): number => asked.filter(({ messages }) => JSON.stringify(messages).includes(content)).length;

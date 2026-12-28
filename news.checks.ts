@@ -2,7 +2,7 @@
  * Checks for news.ts — run: npx tsx news.checks.ts
  * Mirrors text.checks.ts: eq(name, actual, expected) + a pass/fail summary.
  */
-import { isBlockedHost, DEFAULT_BLOCKED_HOSTS, parseRssTitles } from "./news";
+import { isBlockedHost, DEFAULT_BLOCKED_HOSTS, parseRssTitles } from "./news.ts";
 
 let passed = 0;
 let failed = 0;

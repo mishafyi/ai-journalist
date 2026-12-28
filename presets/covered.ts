@@ -10,8 +10,8 @@
  * fallback after quota exhaustion published the same story twice.
  */
 import { z } from "zod";
-import { readRules } from "../rules";
-import type { CoveredTopic, LlmClient } from "../ports";
+import { readRules } from "../rules.ts";
+import type { CoveredTopic, LlmClient } from "../ports.ts";
 
 export const COVERED_WINDOW_MS = 72 * 60 * 60 * 1000;
 /** A FOLLOWUP of a column younger than this files as developing, not as a new

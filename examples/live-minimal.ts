@@ -20,11 +20,11 @@
  * free OpenRouter model at runtime (see `clients/openrouter-llm.ts`).
  */
 import { mkdir, writeFile } from "node:fs/promises";
-import { runPipeline } from "../index";
-import { createDefaultInternals } from "../presets/default";
-import { createOpenRouterLlm } from "../clients/openrouter-llm";
-import { createFirecrawlSearch } from "../clients/firecrawl-search";
-import { createSearxngSearch } from "../clients/searxng-search";
+import { runPipeline } from "../index.ts";
+import { createDefaultInternals } from "../presets/default.ts";
+import { createOpenRouterLlm } from "../clients/openrouter-llm.ts";
+import { createFirecrawlSearch } from "../clients/firecrawl-search.ts";
+import { createSearxngSearch } from "../clients/searxng-search.ts";
 import type {
   BrandProfile,
   DiscoverySignal,
@@ -33,7 +33,7 @@ import type {
   SearchClient,
   Sink,
   Source,
-} from "../ports";
+} from "../ports.ts";
 
 /** The generic brand this demo publishes under — no real outlet. */
 const brand: BrandProfile = {

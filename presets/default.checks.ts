@@ -29,8 +29,8 @@
  * .parse(...)`), exactly what a real json_schema client guarantees, so a wrong
  * shape throws at the call site (how the set above was found).
  */
-import { runPipeline } from "../index";
-import { createDefaultInternals } from "./default";
+import { runPipeline } from "../index.ts";
+import { createDefaultInternals } from "./default.ts";
 import type {
   BrandProfile,
   DiscoverySignal,
@@ -40,8 +40,8 @@ import type {
   SearchClient,
   Sink,
   Source,
-} from "../ports";
-import type { ResearchStack } from "../research";
+} from "../ports.ts";
+import type { ResearchStack } from "../research.ts";
 
 let failures = 0;
 const ok = (name: string, cond: boolean, detail: string): void => {
