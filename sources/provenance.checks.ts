@@ -14,6 +14,8 @@ async function main(): Promise<void> {
   ok("telegraph.com (impersonator) is denied", provenanceOf("telegraph.com") === "deny", provenanceOf("telegraph.com"));
   ok("telegraph.co.uk (the real Telegraph) is allowed", provenanceOf("www.telegraph.co.uk") === "allow", provenanceOf("www.telegraph.co.uk"));
   ok("edition.cnn.com inherits cnn.com", provenanceOf("edition.cnn.com") === "allow", provenanceOf("edition.cnn.com"));
+  ok("Sky News, and The Independent on its American address, are allowed",
+    provenanceOf("news.sky.com") === "allow" && provenanceOf("www.the-independent.com") === "allow", "");
   ok("scrapers and aggregators are denied",
     ["dnyuz.com", "aivanet.com", "newsbreak.com", "ground.news", "biztoc.com"].every((h) => provenanceOf(h) === "deny"), "");
   ok("social platforms are denied", ["youtube.com", "x.com", "reddit.com", "instagram.com"].every((h) => provenanceOf(h) === "deny"), "");
