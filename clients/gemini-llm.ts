@@ -105,6 +105,7 @@ interface Retryable {
   waitMs: number;
   reason:
     | "rate-limited"
+    | "overloaded"
     | "daily limit"
     | "server error"
     | "transport failure"
@@ -192,7 +193,8 @@ function retryableAfter(err: unknown): Retryable | null {
       const delay = of(RETRY_INFO)[0]?.retryDelay;
       return { waitMs: delay === undefined ? 30_000 : Math.ceil(Number.parseFloat(delay) * 1000), reason: "rate-limited" };
     }
-    if (err.status === 503) return { waitMs: 10_000, reason: "rate-limited" };
+    // Google's own "high demand", never our quota: the log has to tell them apart.
+    if (err.status === 503) return { waitMs: 10_000, reason: "overloaded" };
     if (err.status === 500 || err.status === 502 || err.status === 504) return { waitMs: 5_000, reason: "server error" };
     if (err.status === 401 || err.status === 403 || of(ERROR_INFO).some((d) => d.reason === "API_KEY_INVALID")) {
       return { waitMs: 60 * 60_000, reason: "dead key" };
