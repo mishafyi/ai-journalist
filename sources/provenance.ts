@@ -60,7 +60,7 @@ export const DENY_HOSTS: readonly string[] = [
  *  Suffix-matched, so a bare TLD-level entry covers all its subdomains. */
 export const ALLOW_HOSTS: readonly string[] = [
   // Wires and global broadcasters
-  "apnews.com", "reuters.com", "afp.com", "bbc.co.uk", "bbc.com", "aljazeera.com", "aljazeera.net",
+  "apnews.com", "reuters.com", "afp.com", "upi.com", "vaticannews.va", "bbc.co.uk", "bbc.com", "aljazeera.com", "aljazeera.net",
   "dw.com", "france24.com", "euronews.com", "cnn.com", "nbcnews.com", "cbsnews.com", "abcnews.go.com",
   "abcnews.com", "npr.org", "pbs.org", "voanews.com", "rferl.org", "cbc.ca", "ctvnews.ca", "globalnews.ca",
   "abc.net.au", "sbs.com.au", "rnz.co.nz", "nhk.or.jp", "yna.co.kr", "channelnewsasia.com", "news.sky.com",
@@ -84,7 +84,7 @@ export const ALLOW_HOSTS: readonly string[] = [
   "zeit.de", "corriere.it", "repubblica.it", "g1.globo.com", "globo.com", "folha.uol.com.br",
   "clarin.com", "lanacion.com.ar", "hurriyet.com.tr", "ynet.co.il", "asahi.com", "nos.nl", "derstandard.at",
   // US politics, business, tech, science press
-  "politico.com", "thehill.com", "axios.com", "rollcall.com", "notus.org", "semafor.com", "puck.news",
+  "politico.com", "politico.eu", "usnews.com", "thehill.com", "axios.com", "rollcall.com", "notus.org", "semafor.com", "puck.news",
   "theatlantic.com", "newyorker.com", "vox.com", "slate.com", "salon.com", "motherjones.com",
   "reason.com", "nationalreview.com", "thedailybeast.com", "newsweek.com", "time.com", "fortune.com",
   "forbes.com", "cnbc.com", "foxnews.com", "foxbusiness.com", "foxweather.com", "businessinsider.com",

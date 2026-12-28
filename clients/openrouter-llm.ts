@@ -169,6 +169,31 @@ let rankedModelsPromise: Promise<string[]> | null = null;
  *  to expire a stale success memo in a long-lived process. */
 let rankedModelsFetchedAt = 0;
 
+/** The models one request can name: "'models' array must have 3 items or fewer". */
+const MODELS_PER_REQUEST = 3;
+
+/**
+ * The `preferred` model, then the week's best free ones that give structured answers, as many as
+ * one request names: OpenRouter itself falls over from one to the next on any error
+ * (https://openrouter.ai/docs/guides/routing/model-fallbacks). The preferred alone when the
+ * ranking can't be read, with a line on stderr.
+ */
+async function preferredThenBest(client: OpenRouter, preferred: string): Promise<string[]> {
+  try {
+    const res = await withRetry(
+      () => client.models.list({ sort: "top-weekly", maxPrice: 0, inputModalities: "text", outputModalities: "text", supportedParameters: "structured_outputs" }),
+      LIST_MAX_ATTEMPTS,
+      LIST_BASE_DELAY_MS,
+    );
+    // The filters mean "includes" and a music model billed by the second came back for a price of 0: the id decides.
+    const best = res.result.data.map((m) => m.id).filter((id) => id.endsWith(":free") && id !== preferred);
+    return [preferred, ...best].slice(0, MODELS_PER_REQUEST);
+  } catch (e: unknown) {
+    process.stderr.write(`openrouter models.list failed, ${preferred} is asked alone: ${e instanceof Error ? e.message : String(e)}\n`);
+    return [preferred];
+  }
+}
+
 /** One live `models.list` fetch → ranked ids. Throws on an empty/failed fetch. */
 async function fetchRankedModels(client: OpenRouter): Promise<string[]> {
   const res = await client.models.list({
@@ -291,14 +316,20 @@ function stripControlChars(s: string): string {
  *   - omitted → the client DYNAMICALLY selects the current top-weekly free model,
  *     giving each ranked candidate `OPENROUTER_AUTO_MAX_RETRIES` (default 3) tries
  *     and advancing past any that exhaust (a per-instance dead-set).
+ *
+ * `preferredModel` is for structured calls: one request names it first and the week's best free
+ * models behind it (preferredThenBest). `serverURL` is another host than OpenRouter's, for checks.
  */
 export function createOpenRouterLlm(opts: {
   apiKey?: string;
   defaultModel?: string;
+  preferredModel?: string;
+  serverURL?: string;
 }): OpenRouterLlmClient {
   const client = new OpenRouter({
     apiKey: opts.apiKey ?? process.env.OPENROUTER_API_KEY,
     timeoutMs: CALL_TIMEOUT_MS,
+    ...(opts.serverURL === undefined ? {} : { serverURL: opts.serverURL }),
   });
 
   const totals: OpenRouterUsageTotals = {
@@ -395,9 +426,9 @@ export function createOpenRouterLlm(opts: {
     return text;
   }
 
-  /** One structured (json_schema) completion on a concrete model — original body. */
+  /** One structured (json_schema) completion on the first of `models` that answers. */
   async function sendStructured<T>(
-    model: string,
+    models: readonly string[],
     args: {
       messages: Array<{
         role: "system" | "user" | "assistant";
@@ -410,9 +441,11 @@ export function createOpenRouterLlm(opts: {
   ): Promise<T> {
     const response = await client.chat.send({
       chatRequest: {
-        model,
+        ...(models.length === 1 ? { model: models[0] } : { models: [...models] }),
         messages: args.messages,
         temperature: args.temperature,
+        // Without it a provider that has no structured answers still gets the request and ignores the schema.
+        provider: { requireParameters: true },
         responseFormat: {
           type: "json_schema",
           jsonSchema: {
@@ -462,16 +495,12 @@ export function createOpenRouterLlm(opts: {
       model?: string;
       temperature?: number;
     }): Promise<T> {
-      return runWithSelection(
-        (m) =>
-          sendStructured(m, {
-            messages: args.messages,
-            schema: args.schema,
-            schemaName: args.schemaName,
-            temperature: args.temperature,
-          }),
-        args.model ?? opts.defaultModel,
-      );
+      const pinned = args.model ?? opts.defaultModel;
+      if (pinned === undefined && opts.preferredModel !== undefined) {
+        const models = await preferredThenBest(client, opts.preferredModel);
+        return withRetry(() => sendStructured(models, args), MAX_ATTEMPTS_PER_MODEL, BASE_DELAY_MS);
+      }
+      return runWithSelection((m) => sendStructured([m], args), pinned);
     },
     usage() {
       return { ...totals };

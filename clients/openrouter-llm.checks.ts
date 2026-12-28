@@ -11,6 +11,9 @@
  * the client shape when a key is present, not to gate the task on a flaky network
  * call. Named *.checks.ts so vitest's `**​/*.test.ts` CI glob never picks it up.
  */
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { z } from "zod";
 import {
   createOpenRouterLlm,
   DEFAULT_MODEL,
@@ -18,7 +21,50 @@ import {
   resetModelCache,
 } from "./openrouter-llm";
 
+/** Keyless: the real SDK against a local server, so what a structured request asks for is checked without OpenRouter. */
+async function checkPreferredModel(): Promise<void> {
+  const asked: Record<string, unknown>[] = [];
+  const listed: string[] = [];
+  const server = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (chunk: Buffer) => { raw += chunk.toString(); });
+    req.on("end", () => {
+      res.setHeader("content-type", "application/json");
+      if (req.method === "GET") {
+        listed.push(String(req.url));
+        // A row as OpenRouter's API gave it on 2026-12-28, benchmarks aside.
+        const model = (id: string): Record<string, unknown> => ({
+          id, name: id, canonical_slug: id, hugging_face_id: "", is_open_weight: true, created: 1_792_076_662, description: "", context_length: 1_000_000,
+          architecture: { modality: "text->text", input_modalities: ["text"], output_modalities: ["text"], tokenizer: "Other", instruct_type: null },
+          pricing: { prompt: "0", completion: "0" }, top_provider: { context_length: 1_000_000, max_completion_tokens: 131_072, is_moderated: false }, per_request_limits: null,
+          supported_parameters: ["structured_outputs", "temperature"], default_parameters: {}, supported_voices: null, knowledge_cutoff: null, expiration_date: null, links: { details: "/x" }, endpoints: ["/api/v1/chat/completions"],
+        });
+        res.end(JSON.stringify({ data: ["a/one:free", "best/writer:free", "b/two:free", "c/three:free"].map(model), total_count: 4, links: { next: null } }));
+        return;
+      }
+      asked.push(JSON.parse(raw) as Record<string, unknown>);
+      res.end(JSON.stringify({ id: "gen-1", object: "chat.completion", created: 1, model: "best/writer:free", system_fingerprint: null, choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: '{"line":"The river rose."}' } }] }));
+    });
+  });
+  await new Promise<void>((up) => { server.listen(0, "127.0.0.1", up); });
+  resetModelCache();
+  const llm = createOpenRouterLlm({ apiKey: "k", preferredModel: "best/writer:free", serverURL: `http://127.0.0.1:${(server.address() as AddressInfo).port}` });
+  const out = await llm.completeStructured({ messages: [{ role: "user", content: "Write." }], schema: z.object({ line: z.string() }), schemaName: "script" });
+  server.close();
+  resetModelCache();
+  const [request] = asked;
+  const checks: [string, boolean][] = [
+    ["a structured answer is parsed", out.line === "The river rose."],
+    ["one request names the preferred model first, then the week's best, three at most", JSON.stringify(request.models) === JSON.stringify(["best/writer:free", "a/one:free", "b/two:free"]) && asked.length === 1],
+    ["only providers that take the schema are asked", (request.provider as { require_parameters?: boolean }).require_parameters === true],
+    ["the ranking is of free models that give structured answers", listed.length === 1 && listed[0].includes("top-weekly") && listed[0].includes("structured_outputs")],
+  ];
+  for (const [name, passed] of checks) process.stdout.write(`${passed ? "PASS" : "FAIL"} ${name}\n`);
+  if (checks.some(([, passed]) => !passed)) throw new Error(`preferred model: ${JSON.stringify([asked, listed])}`);
+}
+
 async function main(): Promise<void> {
+  await checkPreferredModel();
   if (!process.env.OPENROUTER_API_KEY) {
     process.stdout.write("SKIP openrouter parity — OPENROUTER_API_KEY not set\n");
     return;
