@@ -37,7 +37,8 @@
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import ts from "typescript";
+import * as ts from "typescript/ast";
+import { API } from "typescript/sync";
 
 const ENGINE_DIR = join(import.meta.dirname);
 
@@ -153,15 +154,9 @@ const isBrandLiteral = (node: ts.Node): boolean => {
   return false;
 };
 
-const scan = (path: string): Violation[] => {
-  const text = readFileSync(path, "utf8");
+const scan = (api: API) => (path: string): Violation[] => {
   const rel = path.slice(ENGINE_DIR.length + 1);
-  const sourceFile = ts.createSourceFile(
-    rel,
-    text,
-    ts.ScriptTarget.Latest,
-    /* setParentNodes */ true,
-  );
+  const { sourceFile } = api.createSourceFile(rel, readFileSync(path, "utf8"));
   const violations: Violation[] = [];
 
   const at = (node: ts.Node): { line: number; text: string } => {
@@ -198,15 +193,17 @@ const scan = (path: string): Violation[] => {
         rule: "brand literal (use ${brand.name}/${brandName} — externalized to BrandProfile.name)",
       });
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
 
-  ts.forEachChild(sourceFile, visit);
+  sourceFile.forEachChild(visit);
   return violations;
 };
 
 const coreFiles = collectTs(ENGINE_DIR).filter(isCoreFile).sort();
-const allViolations = coreFiles.flatMap(scan);
+const api = new API();
+const allViolations = coreFiles.flatMap(scan(api));
+api.close();
 
 process.stdout.write(`Scanned ${coreFiles.length} engine core files.\n`);
 
