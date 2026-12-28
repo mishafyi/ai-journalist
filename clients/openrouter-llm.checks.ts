@@ -42,23 +42,45 @@ async function checkPreferredModel(): Promise<void> {
         res.end(JSON.stringify({ data: ["a/one:free", "best/writer:free", "b/two:free", "c/three:free"].map(model), total_count: 4, links: { next: null } }));
         return;
       }
-      asked.push(JSON.parse(raw) as Record<string, unknown>);
-      res.end(JSON.stringify({ id: "gen-1", object: "chat.completion", created: 1, model: "a/one:free", system_fingerprint: null, choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: '{"line":"The river rose."}' } }] }));
+      const request = JSON.parse(raw) as Record<string, unknown>;
+      asked.push(request);
+      res.setHeader("content-type", "text/event-stream");
+      const chunk = (delta: Record<string, unknown>, rest: Record<string, unknown>): string => `data: ${JSON.stringify({ id: "gen-1", object: "chat.completion.chunk", created: 1, model: "a/one:free", choices: [{ index: 0, delta, finish_reason: null }], ...rest })}\n\n`;
+      res.write(`: OPENROUTER PROCESSING\n\n${chunk({ role: "assistant", content: "", reasoning: "A river…" }, {})}`);
+      const [{ content }] = request.messages as { content: string }[];
+      if (content === "Never ends.") return;
+      if (content === "Stops once." && asked.filter(({ messages }) => JSON.stringify(messages).includes("Stops once.")).length === 1) {
+        res.end(chunk({ content: "" }, { error: { code: 502, message: "Provider disconnected" }, choices: [{ index: 0, delta: { content: "" }, finish_reason: "error" }] }));
+        return;
+      }
+      res.end(`${chunk({ content: '{"line":"The river' }, {})}${chunk({ content: ' rose."}' }, {})}${chunk({ content: "" }, { usage: { prompt_tokens: 5, completion_tokens: 9, total_tokens: 14, completion_tokens_details: { reasoning_tokens: 4 } } })}data: [DONE]\n\n`);
     });
   });
   await new Promise<void>((up) => { server.listen(0, "127.0.0.1", up); });
   resetModelCache();
-  const llm = createOpenRouterLlm({ apiKey: "k", preferredModel: "best/writer:free", serverURL: `http://127.0.0.1:${(server.address() as AddressInfo).port}` });
-  const out = await llm.completeStructured({ messages: [{ role: "user", content: "Write." }], schema: z.object({ line: z.string() }), schemaName: "script" });
+  const serverURL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const llm = createOpenRouterLlm({ apiKey: "k", preferredModel: "best/writer:free", answerWithinMs: 20_000, serverURL });
+  const write = (writer: typeof llm, content: string): Promise<{ line: string }> => writer.completeStructured({ messages: [{ role: "user", content }], schema: z.object({ line: z.string() }), schemaName: "script" });
+  const out = await write(llm, "Write.");
+  const again = await write(llm, "Stops once.");
+  const began = Date.now();
+  const late = await write(createOpenRouterLlm({ apiKey: "k", preferredModel: "best/writer:free", answerWithinMs: 400, serverURL }), "Never ends.").then(() => "answered", (e: unknown) => String(e));
+  const took = Date.now() - began;
+  const tries = (content: string): number => asked.filter(({ messages }) => JSON.stringify(messages).includes(content)).length;
   server.close();
+  server.closeAllConnections();
   resetModelCache();
   const [request] = asked;
   const checks: [string, boolean][] = [
     ["a structured answer is parsed", out.line === "The river rose."],
     ["it tells which of the models named wrote the answer", llm.answeredBy() === "a/one:free"],
-    ["one request names the preferred model first, then the week's best, three at most", JSON.stringify(request.models) === JSON.stringify(["best/writer:free", "a/one:free", "b/two:free"]) && asked.length === 1],
+    ["one request names the preferred model first, then the week's best, three at most", JSON.stringify(request.models) === JSON.stringify(["best/writer:free", "a/one:free", "b/two:free"]) && tries("Write.") === 1],
+    ["the answer is streamed, which OpenRouter keeps open while a model thinks for minutes", request.stream === true],
+    ["its tokens are counted, the thinking ones too", llm.usage().requests === 2 && llm.usage().reasoningTokens === 8],
+    ["an answer the provider stops half way is asked for again", again.line === "The river rose." && tries("Stops once.") === 2],
+    ["one limit holds for all the tries of an answer", late !== "answered" && took < 5_000 && tries("Never ends.") === 1],
     ["only providers that take the schema are asked", (request.provider as { require_parameters?: boolean }).require_parameters === true],
-    ["the ranking is of free models that give structured answers", listed.length === 1 && listed[0].includes("top-weekly") && listed[0].includes("structured_outputs")],
+    ["the ranking is of free models that give structured answers", listed.length === 3 && listed[0].includes("top-weekly") && listed[0].includes("structured_outputs")],
   ];
   for (const [name, passed] of checks) process.stdout.write(`${passed ? "PASS" : "FAIL"} ${name}\n`);
   if (checks.some(([, passed]) => !passed)) throw new Error(`preferred model: ${JSON.stringify([asked, listed])}`);

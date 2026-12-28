@@ -22,8 +22,9 @@
  *   1. The `chatRequest` envelope — `client.chat.send({ chatRequest: {...} })`.
  *      Verified unchanged from `@openrouter/sdk@0.12.79` through `0.13.21`: the
  *      nested shape, NOT the flat `{ model, messages }`.
- *   2. The non-stream guard — `if (!("choices" in res)) throw`. The streaming
- *      overload returns an `EventStream`, which has no `choices`.
+ *   2. The non-stream guard of a free-text call — `if (!("choices" in res)) throw`.
+ *      The streaming overload returns an `EventStream`, which has no `choices`. A
+ *      structured call is always streamed (sendStructured).
  *   3. The empty-completion throw. A structurally valid but whitespace-only
  *      completion is a provider glitch (some free models intermittently return
  *      pure "\n" runs). Returning "" would silently ship a no-op; throwing makes
@@ -42,10 +43,17 @@
  * and returns PAID models, so the dependency floor is `^0.13.21`.
  */
 import { OpenRouter } from "@openrouter/sdk";
-import type { ChatResult } from "@openrouter/sdk/models";
+import type { ChatUsage } from "@openrouter/sdk/models";
 import { z } from "zod";
 import type { ZodType } from "zod";
 import type { LlmClient } from "../ports";
+
+/** The provider stopped half way through an answer, after OpenRouter's 200. */
+export class OpenRouterStopped extends Error {
+  override readonly name = "OpenRouterStopped";
+}
+
+type RequestOptions = NonNullable<Parameters<OpenRouter["chat"]["send"]>[1]>;
 
 /**
  * Default model — a STABLE id. Consulted ONLY when a caller explicitly pins it
@@ -282,9 +290,8 @@ export interface OpenRouterLlmClient extends LlmClient {
  * Accumulate the SDK's usage report (`ChatUsage`) into the running totals —
  * mirrors `recordUsage()` in the host's LLM client. Never discard observability data.
  */
-function recordUsage(totals: OpenRouterUsageTotals, data: ChatResult): void {
+function recordUsage(totals: OpenRouterUsageTotals, usage: ChatUsage | undefined): void {
   totals.requests += 1;
-  const usage = data.usage;
   if (usage) {
     totals.promptTokens += usage.promptTokens;
     totals.completionTokens += usage.completionTokens;
@@ -320,12 +327,14 @@ function stripControlChars(s: string): string {
  *     and advancing past any that exhaust (a per-instance dead-set).
  *
  * `preferredModel` is for structured calls: one request names it first and the week's best free
- * models behind it (preferredThenBest). `serverURL` is another host than OpenRouter's, for checks.
+ * models behind it (preferredThenBest), and `answerWithinMs` is what its answer may take, all tries together.
+ * `serverURL` is another host than OpenRouter's, for checks.
  */
 export function createOpenRouterLlm(opts: {
   apiKey?: string;
   defaultModel?: string;
   preferredModel?: string;
+  answerWithinMs?: number;
   serverURL?: string;
 }): OpenRouterLlmClient {
   const client = new OpenRouter({
@@ -418,7 +427,7 @@ export function createOpenRouterLlm(opts: {
         "OpenRouter returned a streaming response where a completion was expected",
       );
     }
-    recordUsage(totals, response);
+    recordUsage(totals, response.usage);
     lastModel = response.model;
     const content = response.choices[0]?.message?.content;
     const text = typeof content === "string" ? content : "";
@@ -431,7 +440,11 @@ export function createOpenRouterLlm(opts: {
     return text;
   }
 
-  /** One structured (json_schema) completion on the first of `models` that answers. */
+  /**
+   * One structured (json_schema) completion on the first of `models` that answers, read as it is written:
+   * OpenRouter keeps a stream open while a model thinks for minutes, and a plain answer is silent to its end
+   * (https://openrouter.ai/docs/api_reference/streaming).
+   */
   async function sendStructured<T>(
     models: readonly string[],
     args: {
@@ -443,9 +456,11 @@ export function createOpenRouterLlm(opts: {
       schemaName: string;
       temperature?: number;
     },
+    options: RequestOptions,
   ): Promise<T> {
-    const response = await client.chat.send({
+    const stream = await client.chat.send({
       chatRequest: {
+        stream: true,
         ...(models.length === 1 ? { model: models[0] } : { models: [...models] }),
         messages: args.messages,
         temperature: args.temperature,
@@ -460,16 +475,16 @@ export function createOpenRouterLlm(opts: {
           },
         },
       },
-    });
-    if (!("choices" in response)) {
-      throw new Error(
-        "OpenRouter returned a streaming response where a completion was expected",
-      );
+    }, options);
+    let text = "";
+    let usage: ChatUsage | undefined;
+    for await (const chunk of stream) {
+      if (chunk.error !== undefined) throw new OpenRouterStopped(`${chunk.model} stopped half way: ${chunk.error.code} ${chunk.error.message}`);
+      text += chunk.choices[0]?.delta?.content ?? "";
+      usage = chunk.usage ?? usage;
+      lastModel = chunk.model;
     }
-    recordUsage(totals, response);
-    lastModel = response.model;
-    const content = response.choices[0]?.message?.content;
-    const text = typeof content === "string" ? content : "";
+    recordUsage(totals, usage);
     if (!text.trim()) {
       throw new Error("OpenRouter returned an empty completion");
     }
@@ -504,9 +519,11 @@ export function createOpenRouterLlm(opts: {
       const pinned = args.model ?? opts.defaultModel;
       if (pinned === undefined && opts.preferredModel !== undefined) {
         const models = await preferredThenBest(client, opts.preferredModel);
-        return withRetry(() => sendStructured(models, args), MAX_ATTEMPTS_PER_MODEL, BASE_DELAY_MS);
+        // One limit for all the tries, and none of the SDK's own: it repeats a 5xx for an hour, and each counts against the day.
+        const options: RequestOptions = { signal: AbortSignal.timeout(opts.answerWithinMs ?? CALL_TIMEOUT_MS), retries: { strategy: "none" } };
+        return withRetry(() => sendStructured(models, args, options), MAX_ATTEMPTS_PER_MODEL, BASE_DELAY_MS);
       }
-      return runWithSelection((m) => sendStructured([m], args), pinned);
+      return runWithSelection((m) => sendStructured([m], args, {}), pinned);
     },
     usage() {
       return { ...totals };
