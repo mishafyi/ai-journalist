@@ -63,10 +63,11 @@ export const ALLOW_HOSTS: readonly string[] = [
   "apnews.com", "reuters.com", "afp.com", "bbc.co.uk", "bbc.com", "aljazeera.com", "aljazeera.net",
   "dw.com", "france24.com", "euronews.com", "cnn.com", "nbcnews.com", "cbsnews.com", "abcnews.go.com",
   "abcnews.com", "npr.org", "pbs.org", "voanews.com", "rferl.org", "cbc.ca", "ctvnews.ca", "globalnews.ca",
-  "abc.net.au", "sbs.com.au", "rnz.co.nz", "nhk.or.jp", "yna.co.kr", "channelnewsasia.com",
+  "abc.net.au", "sbs.com.au", "rnz.co.nz", "nhk.or.jp", "yna.co.kr", "channelnewsasia.com", "news.sky.com",
   // Papers of record and majors, English
   "theguardian.com", "nytimes.com", "washingtonpost.com", "wsj.com", "ft.com", "economist.com",
   "bloomberg.com", "telegraph.co.uk", "thetimes.co.uk", "thetimes.com", "independent.co.uk",
+  "the-independent.com",
   "latimes.com", "usatoday.com", "nypost.com", "chicagotribune.com", "bostonglobe.com",
   "sfchronicle.com", "seattletimes.com", "dallasnews.com", "miamiherald.com", "startribune.com",
   "ajc.com", "denverpost.com", "azcentral.com", "tampabay.com", "baltimoresun.com", "philly.com",
