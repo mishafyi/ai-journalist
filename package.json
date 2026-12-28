@@ -103,13 +103,13 @@
   },
   "dependencies": {
     "@clack/prompts": "^1.9.0",
-    "@google/genai": "^3.8.0",
-    "@openrouter/sdk": "^1.5.203",
+    "@google/genai": "^3.12.0",
+    "@openrouter/sdk": "^1.5.266",
     "cheerio": "^1.2.0",
     "commander": "^15.1.0",
     "date-fns": "^4.4.0",
     "dotenv": "^18.0.10",
-    "firecrawl": "^4.58.0",
+    "firecrawl": "^4.61.0",
     "json5": "^2.2.3",
     "ollama": "^0.6.4",
     "p-limit": "^7.3.3",
@@ -120,11 +120,11 @@
     "zod": "^4.6.7"
   },
   "optionalDependencies": {
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   },
   "devDependencies": {
     "@types/mdast": "^4.0.4",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   }
