@@ -903,6 +903,13 @@ async function orchestrationChecks(): Promise<void> {
   ok("firstValid: the first candidate that holds, each refusal logged",
     firstValid([`${GOOD_DEK} while Christine Lagarde watched`, null, GOOD_DEK], checkDek, "dek", (l) => refusals.push(l)) === GOOD_DEK && refusals.length === 1 && refusals[0].includes("Lagarde"),
     refusals.join(" | "));
+  const deks: [string, string][] = [
+    ["Riyadh bet on Trump.", "too short for a dek"],
+    [`Analysis: ${GOOD_DEK}`, "opens with a label"],
+    [`Test Writer says ${GOOD_DEK}`, "names the columnist"],
+    [`${GOOD_DEK} with 1,500,000 batteries`, "number not in the column"],
+  ];
+  for (const [dek, refusal] of deks) ok(`validateDek: ${refusal}`, checkDek(dek).some((f) => f.startsWith(refusal)), checkDek(dek).join("; "));
   ok("firstValid: null when nothing holds", firstValid([null, `${GOOD_DEK} while Christine Lagarde watched`], checkDek, "dek", undefined) === null, "");
   ok("fredChartUrl renders a QuickChart line config for a real series",
     chart !== null && chart.startsWith("https://quickchart.io/chart?") &&
