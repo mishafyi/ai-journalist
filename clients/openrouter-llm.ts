@@ -519,8 +519,10 @@ export function createOpenRouterLlm(opts: {
       const pinned = args.model ?? opts.defaultModel;
       if (pinned === undefined && opts.preferredModel !== undefined) {
         const models = await preferredThenBest(client, opts.preferredModel);
-        // One limit for all the tries, and none of the SDK's own: it repeats a 5xx for an hour, and each counts against the day.
-        const options: RequestOptions = { signal: AbortSignal.timeout(opts.answerWithinMs ?? CALL_TIMEOUT_MS), retries: { strategy: "none" } };
+        // One limit for all the tries (`signal`), and for each, or the SDK applies the client's shorter one. None of the
+        // SDK's own retries: it repeats a 5xx for an hour, and each counts against the day.
+        const timeoutMs = opts.answerWithinMs ?? CALL_TIMEOUT_MS;
+        const options: RequestOptions = { timeoutMs, signal: AbortSignal.timeout(timeoutMs), retries: { strategy: "none" } };
         return withRetry(() => sendStructured(models, args, options), MAX_ATTEMPTS_PER_MODEL, BASE_DELAY_MS);
       }
       return runWithSelection((m) => sendStructured([m], args, {}), pinned);

@@ -49,6 +49,10 @@ async function checkPreferredModel(): Promise<void> {
       res.write(`: OPENROUTER PROCESSING\n\n${chunk({ role: "assistant", content: "", reasoning: "A river…" }, {})}`);
       const [{ content }] = request.messages as { content: string }[];
       if (content === "Never ends.") return;
+      if (content === "Thinks for long.") {
+        setTimeout(() => res.end(`${chunk({ content: '{"line":"The river rose."}' }, {})}data: [DONE]\n\n`), 2_500);
+        return;
+      }
       if (content === "Stops once." && asked.filter(({ messages }) => JSON.stringify(messages).includes("Stops once.")).length === 1) {
         res.end(chunk({ content: "" }, { error: { code: 502, message: "Provider disconnected" }, choices: [{ index: 0, delta: { content: "" }, finish_reason: "error" }] }));
         return;
@@ -66,6 +70,11 @@ async function checkPreferredModel(): Promise<void> {
   const began = Date.now();
   const late = await write(createOpenRouterLlm({ apiKey: "k", preferredModel: "best/writer:free", answerWithinMs: 400, serverURL }), "Never ends.").then(() => "answered", (e: unknown) => String(e));
   const took = Date.now() - began;
+  // As in production, where the library cuts a request at 120 seconds and an answer has ten minutes: read afresh, with a limit of one second.
+  process.env.OPENROUTER_CALL_TIMEOUT_MS = "1000";
+  const { createOpenRouterLlm: withShortCalls }: typeof import("./openrouter-llm") = await import(`./openrouter-llm.ts?${Date.now()}`);
+  delete process.env.OPENROUTER_CALL_TIMEOUT_MS;
+  const thought = await write(withShortCalls({ apiKey: "k", preferredModel: "best/writer:free", answerWithinMs: 20_000, serverURL }), "Thinks for long.").then(({ line }) => line, (e: unknown) => String(e));
   const tries = (content: string): number => asked.filter(({ messages }) => JSON.stringify(messages).includes(content)).length;
   server.close();
   server.closeAllConnections();
@@ -78,9 +87,10 @@ async function checkPreferredModel(): Promise<void> {
     ["the answer is streamed, which OpenRouter keeps open while a model thinks for minutes", request.stream === true],
     ["its tokens are counted, the thinking ones too", llm.usage().requests === 2 && llm.usage().reasoningTokens === 8],
     ["an answer the provider stops half way is asked for again", again.line === "The river rose." && tries("Stops once.") === 2],
+    ["an answer may take longer than the library gives one request", thought === "The river rose." && tries("Thinks for long.") === 1],
     ["one limit holds for all the tries of an answer", late !== "answered" && took < 5_000 && tries("Never ends.") === 1],
     ["only providers that take the schema are asked", (request.provider as { require_parameters?: boolean }).require_parameters === true],
-    ["the ranking is of free models that give structured answers", listed.length === 3 && listed[0].includes("top-weekly") && listed[0].includes("structured_outputs")],
+    ["the ranking is of free models that give structured answers", listed.length === 4 && listed[0].includes("top-weekly") && listed[0].includes("structured_outputs")],
   ];
   for (const [name, passed] of checks) process.stdout.write(`${passed ? "PASS" : "FAIL"} ${name}\n`);
   if (checks.some(([, passed]) => !passed)) throw new Error(`preferred model: ${JSON.stringify([asked, listed])}`);
