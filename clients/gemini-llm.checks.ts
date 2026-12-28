@@ -111,6 +111,27 @@ async function main(): Promise<void> {
   ok("a cooling model is skipped on the NEXT call, not re-asked",
     asked.join(">") === "second", asked.join(">"));
 
+  // What each failure means, by its status and Google's detail or Node's error, never by its text: the next model on the
+  // same key, a key that is dead, or a mistake of ours, thrown as it is.
+  const onFirst = async (failure: unknown): Promise<string> => {
+    const reasons: string[] = [];
+    const served = await createRotation(["a", "b"], 2, fresh(2), (line) => reasons.push(line.replace(/^.* — a | on key .*$/g, "")))("t", undefined, async (m, k) => {
+      if (m === "a") throw failure;
+      return `${m}#${k}`;
+    }).catch((err: unknown) => (err instanceof GeminiKeyDead ? "dead key" : err === failure ? "thrown" : String(err)));
+    return [served, ...reasons].join(", ");
+  };
+  const invalidKey = { "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason: "API_KEY_INVALID", domain: "googleapis.com" };
+  const meanings: [string, unknown, string][] = [
+    ["Google's high demand", apiError(503, { code: 503, message: "The model is overloaded", status: "UNAVAILABLE" }), "b#0, overloaded"],
+    ["a request that ran out of time", new DOMException("The operation timed out.", "TimeoutError"), "b#0, transport failure"],
+    ["an aborted request", new DOMException("This operation was aborted", "AbortError"), "b#0, transport failure"],
+    ["a key that is not valid", apiError(400, { code: 400, message: "API key not valid.", status: "INVALID_ARGUMENT", details: [invalidKey] }), "dead key"],
+    ["a bug of ours", new SyntaxError("Unexpected token < in JSON"), "thrown"],
+    ["text that only looks like Google's answer", new Error('{"error":{"code":429}}'), "thrown"],
+  ];
+  for (const [name, failure, meaning] of meanings) ok(`${name}: ${meaning}`, (await onFirst(failure)) === meaning, await onFirst(failure));
+
   // A real error is a bug, not a budget: it must surface at once rather than
   // being masked by a tour of every remaining model and key.
   asked = [];
