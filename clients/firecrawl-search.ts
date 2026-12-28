@@ -52,6 +52,18 @@ export class ScrapeRefusedError extends Error {
   }
 }
 
+/** One visit to a page: its text (main content, links intact) and its own HTML, whole. */
+export interface ScrapedPage {
+  markdown: string;
+  html: string;
+}
+
+/** A `SearchClient` that can also hand over the HTML of a page it read: a publisher
+ *  that lets the reader in once can refuse whoever comes back for the pictures. */
+export interface PageReader extends SearchClient {
+  scrapePage(url: string): Promise<ScrapedPage>;
+}
+
 function isRefusal(status: number | undefined): status is number {
   return status !== undefined && status >= 400;
 }
@@ -109,7 +121,7 @@ export function createFirecrawlSearch(opts: {
    *  its full page text). Share one tracer with the LLM client so a step's
    *  searches and its model calls land together (`clients/trace.ts`). */
   trace?: Tracer;
-}): SearchClient {
+}): PageReader {
   const apiUrl = opts.apiUrl ?? process.env.FIRECRAWL_API_URL;
   if (apiUrl === undefined || apiUrl === "") {
     throw new Error(
@@ -129,6 +141,21 @@ export function createFirecrawlSearch(opts: {
     onlyMainContent: true,
     excludeTags: ["[role=navigation]", "[role=banner]", "[role=contentinfo]"],
     ...(opts.proxy === undefined ? {} : { proxy: opts.proxy }),
+  };
+
+  /** One page in the `formats` asked for; its text goes to the trace, never its HTML. */
+  const readPage = async (url: string, formats: ScrapeOptions["formats"]): Promise<ScrapedPage> => {
+    try {
+      const doc = await fc.scrape(url, { ...pageOptions, formats });
+      const status = doc.metadata?.statusCode;
+      if (isRefusal(status)) throw new ScrapeRefusedError(url, status);
+      const markdown = doc.markdown ?? "";
+      opts.trace?.search({ query: url, op: "scrape", content: markdown });
+      return { markdown, html: doc.rawHtml ?? "" };
+    } catch (err: unknown) {
+      opts.trace?.search({ query: url, op: "scrape", error: describeError(err) });
+      throw err;
+    }
   };
 
   return {
@@ -175,17 +202,10 @@ export function createFirecrawlSearch(opts: {
       return results;
     },
     async scrape(url): Promise<string> {
-      try {
-        const doc = await fc.scrape(url, pageOptions);
-        const status = doc.metadata?.statusCode;
-        if (isRefusal(status)) throw new ScrapeRefusedError(url, status);
-        const markdown = doc.markdown ?? "";
-        opts.trace?.search({ query: url, op: "scrape", content: markdown });
-        return markdown;
-      } catch (err: unknown) {
-        opts.trace?.search({ query: url, op: "scrape", error: describeError(err) });
-        throw err;
-      }
+      return (await readPage(url, ["markdown"])).markdown;
+    },
+    scrapePage(url): Promise<ScrapedPage> {
+      return readPage(url, ["markdown", "rawHtml"]);
     },
   };
 }

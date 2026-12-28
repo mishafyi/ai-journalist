@@ -84,7 +84,7 @@ async function checkScrapeRequests(): Promise<number> {
       res.setHeader("content-type", "application/json");
       const refused = String(body.url).includes("blocked");
       res.end(JSON.stringify(req.url === "/v2/scrape"
-        ? { success: true, data: { markdown: refused ? "Access Denied" : LINKED, metadata: { statusCode: refused ? 403 : 200 } } }
+        ? { success: true, data: { markdown: refused ? "Access Denied" : LINKED, rawHtml: "<html>the page</html>", metadata: { statusCode: refused ? 403 : 200 } } }
         : { success: true, data: { web: [
             { url: "https://ok.example/a", title: "OK", markdown: LINKED, metadata: { statusCode: 200 } },
             { url: "https://blocked.example/a", title: "No", description: "the snippet", markdown: "Access Denied", metadata: { statusCode: 403 } },
@@ -99,6 +99,10 @@ async function checkScrapeRequests(): Promise<number> {
     const sent = bodies.at(-1)?.body ?? {};
     ok("scrape keeps the page's links (the primary chase reads them)", page === LINKED, String(page));
     ok("scrape sends the configured proxy", sent.proxy === "basic", JSON.stringify(sent));
+    const both = await client.scrapePage("https://ok.example/a");
+    ok("scrapePage gives the page's text and its own HTML from one visit",
+      both.markdown === LINKED && both.html === "<html>the page</html>" && JSON.stringify(bodies.at(-1)?.body.formats) === JSON.stringify(["markdown", "rawHtml"]),
+      JSON.stringify([both, bodies.at(-1)?.body]));
     ok("scrape asks for main content only", sent.onlyMainContent === true, JSON.stringify(sent));
     ok("scrape excludes navigation, banner and footer by ARIA role",
       JSON.stringify(sent.excludeTags) === JSON.stringify(["[role=navigation]", "[role=banner]", "[role=contentinfo]"]),
