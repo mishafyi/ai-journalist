@@ -9,6 +9,7 @@
  * URL/key are deployment secrets, so they arrive as an injected config.
  */
 
+import * as cheerio from "cheerio";
 import { provenanceOf } from "./provenance";
 
 const BROWSER_UA =
@@ -47,26 +48,12 @@ export function isBrandedImageHost(url: string): boolean {
 }
 
 /** Pull og:image (twitter:image as fallback) out of a page's HTML. Returns a
- *  usable photo URL or null when absent/junk. Order-independent attribute
- *  matching — real pages put content= before or after property=. */
+ *  usable photo URL or null when absent/junk. */
 export function extractOgImage(html: string): string | null {
-  const metas = html.match(/<meta[^>]+>/gi) ?? [];
-  const byProp = (prop: string): string | null => {
-    for (const tag of metas) {
-      if (!new RegExp(`(property|name)\\s*=\\s*["']${prop}["']`, "i").test(tag)) continue;
-      const content = tag.match(/content\s*=\s*["']([^"']+)["']/i)?.[1];
-      if (
-        content !== undefined &&
-        content.startsWith("http") &&
-        !JUNK_IMAGE_RE.test(content) &&
-        !isBrandedImageHost(content) &&
-        !isBrandedCard(content)
-      )
-        return content;
-    }
-    return null;
-  };
-  return byProp("og:image") ?? byProp("og:image:url") ?? byProp("twitter:image") ?? byProp("twitter:image:src");
+  const $ = cheerio.load(html);
+  const usable = (url: string): boolean => url.startsWith("http") && !JUNK_IMAGE_RE.test(url) && !isBrandedImageHost(url) && !isBrandedCard(url);
+  const byProp = (prop: string): string | undefined => $(`meta[property="${prop}"], meta[name="${prop}"]`).toArray().map((el) => $(el).attr("content") ?? "").find(usable);
+  return byProp("og:image") ?? byProp("og:image:url") ?? byProp("twitter:image") ?? byProp("twitter:image:src") ?? null;
 }
 
 export interface LeadImage {
