@@ -4,9 +4,9 @@
  * no embedder is passed. A live embedder that fails is a failed match — retry
  * and key rotation belong to the embedder, not a second scorer here.
  */
-import { cosineSimilarity } from "./text";
-import { trigramSimilarity } from "./primitives";
-import type { Embedder } from "./ports";
+import { cosineSimilarity } from "./text.ts";
+import { trigramSimilarity } from "./primitives.ts";
+import type { Embedder } from "./ports.ts";
 
 export interface MatchHit {
   index: number;

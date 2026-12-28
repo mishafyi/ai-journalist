@@ -32,10 +32,10 @@
  * order are byte-for-byte the old runPipeline — only the couplings became
  * injected. The golden guard replays the whole pipeline end-to-end through this.
  */
-import { themeOf, type Plan } from "./planning";
-import { type LlmClient } from "./ports";
-import { type RunContext } from "./run-context";
-import { type BlogRunEvent } from "./discovery";
+import { themeOf, type Plan } from "./planning.ts";
+import { type LlmClient } from "./ports.ts";
+import { type RunContext } from "./run-context.ts";
+import { type BlogRunEvent } from "./discovery.ts";
 import {
   type GateDeps,
   type SeoMeta,
@@ -44,13 +44,13 @@ import {
   runFactCheckAudit,
   runTitle,
   runSeo,
-} from "./gates";
-import { assemble, tieTogether, type AssemblyDeps } from "./assembly";
+} from "./gates.ts";
+import { assemble, tieTogether, type AssemblyDeps } from "./assembly.ts";
 import {
   writeAllSections,
   writeOneSection,
   type SectionWriterDeps,
-} from "./section-writer";
+} from "./section-writer.ts";
 import {
   splitSentences,
   extractFigures,
@@ -59,7 +59,7 @@ import {
   parseUsDate,
   convertPairedEmdashParentheticals,
   dropRepeatedClauses,
-} from "./text";
+} from "./text.ts";
 
 // ───────────────────────────────────────────────────────────────────────────
 // Structural data shapes the orchestrator reads. The adapter's concrete

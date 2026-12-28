@@ -5,7 +5,7 @@
  * `npx vitest run`).
  */
 import { describe, expect, it } from "vitest";
-import { runBasicExample } from "./basic";
+import { runBasicExample } from "./basic.ts";
 
 describe("examples/basic", () => {
   it("runs the pipeline end-to-end with zero real services", async () => {

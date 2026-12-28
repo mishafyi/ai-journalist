@@ -1,8 +1,8 @@
 /** Checks for digest.ts — the extractive six-box digest builder + the
  * theme-recast checkpoint. Run: npx tsx digest.checks.ts */
-import { buildDigest, recastTheme } from "./digest";
-import { computeGateWarnings } from "./gate";
-import { createRunContext } from "./run-context";
+import { buildDigest, recastTheme } from "./digest.ts";
+import { computeGateWarnings } from "./gate.ts";
+import { createRunContext } from "./run-context.ts";
 
 let f = 0,
   p = 0;

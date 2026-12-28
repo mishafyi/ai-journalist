@@ -1,5 +1,5 @@
 /** Embedder retry behaviour — run: npx tsx clients/ollama-embedder.checks.ts */
-import { createOllamaEmbedder, isTransient } from "./ollama-embedder";
+import { createOllamaEmbedder, isTransient } from "./ollama-embedder.ts";
 
 async function main(): Promise<void> {
   let failures = 0;

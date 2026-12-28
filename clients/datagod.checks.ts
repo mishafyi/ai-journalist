@@ -4,7 +4,7 @@
  *
  *   npx tsx clients/datagod.checks.ts
  */
-import { createDatagod } from "./datagod";
+import { createDatagod } from "./datagod.ts";
 
 async function main(): Promise<void> {
   let failures = 0;

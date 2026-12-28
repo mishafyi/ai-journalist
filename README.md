@@ -135,8 +135,11 @@ data" is enforced, not just claimed.
 ## Install notes
 
 Node 20+, ESM, ships as TypeScript source — consume it via `tsx` or your own
-bundler. The CLI needs `tsx`, which installs automatically as an optional
-dependency; skip it with `--omit=optional` if you only use the library.
+bundler. A TypeScript project sets `allowImportingTsExtensions`, as the source's
+imports carry their `.ts`. A checkout also runs in plain Node 22.18 and later,
+which reads TypeScript everywhere but inside `node_modules`. The CLI needs `tsx`,
+which installs automatically as an optional dependency; skip it with
+`--omit=optional` if you only use the library.
 
 ## Docs
 

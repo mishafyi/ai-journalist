@@ -46,7 +46,7 @@ import { OpenRouter } from "@openrouter/sdk";
 import type { ChatUsage } from "@openrouter/sdk/models";
 import { z } from "zod";
 import type { ZodType } from "zod";
-import type { LlmClient } from "../ports";
+import type { LlmClient } from "../ports.ts";
 
 /** The provider stopped half way through an answer, after OpenRouter's 200. */
 export class OpenRouterStopped extends Error {

@@ -15,8 +15,10 @@ npm test        # byte-lock + purity checks AND the offline end-to-end example
 ```
 
 The engine is ESM TypeScript source (`"type": "module"`). It ships **uncompiled**
-— there is no build step that emits `dist/`; consumers run it via `tsx` or their
-own bundler. `npm run build` is a type-check only (`tsc --noEmit`).
+— there is no build step that emits `dist/`; consumers run it via `tsx`, their
+own bundler, or plain Node (22.18+, from a checkout), so a relative import carries
+its `.ts` and the source has only syntax Node can strip (`plain-node.checks.ts`).
+`npm run build` is a type-check only (`tsc --noEmit`).
 
 Scripts you'll use:
 

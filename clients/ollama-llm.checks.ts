@@ -1,5 +1,5 @@
 /** Transport-retry behaviour of the Ollama client — run: npx tsx clients/ollama-llm.checks.ts */
-import { createOllamaLlm } from "./ollama-llm";
+import { createOllamaLlm } from "./ollama-llm.ts";
 
 async function main(): Promise<void> {
   let failures = 0;

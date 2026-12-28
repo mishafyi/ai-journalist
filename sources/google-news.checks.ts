@@ -17,7 +17,7 @@ import {
   parseTopicStories,
   parseTrending,
   resolveCoverageUrl,
-} from "./google-news";
+} from "./google-news.ts";
 
 async function main(): Promise<void> {
   let failures = 0;

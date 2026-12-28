@@ -15,7 +15,7 @@
 import Parser from "rss-parser";
 import * as cheerio from "cheerio";
 import JSON5 from "json5";
-import { trigramSimilarity } from "../primitives";
+import { trigramSimilarity } from "../primitives.ts";
 
 export interface GnEdition {
   hl: string;

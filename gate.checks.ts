@@ -1,5 +1,5 @@
 /** Checks for gate.ts. Run: npx tsx gate.checks.ts */
-import { computeGateWarnings } from "./gate";
+import { computeGateWarnings } from "./gate.ts";
 let f = 0,
   p = 0;
 const ok = (n: string, c: boolean): void => {

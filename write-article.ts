@@ -25,12 +25,12 @@
  * search client — `clients/auto.ts` builds those from the environment for
  * callers who want that convenience.
  */
-import { runPipeline } from "./index";
-import { createDefaultInternals } from "./presets/default";
-import type { DefaultInternalsOptions } from "./presets/default";
-import { createFileSource } from "./sources/file";
-import { createHttpSource } from "./sources/http";
-import { createRssSource } from "./sources/rss";
+import { runPipeline } from "./index.ts";
+import { createDefaultInternals } from "./presets/default.ts";
+import type { DefaultInternalsOptions } from "./presets/default.ts";
+import { createFileSource } from "./sources/file.ts";
+import { createHttpSource } from "./sources/http.ts";
+import { createRssSource } from "./sources/rss.ts";
 import type {
   BrandProfile,
   DiscoverySignal,
@@ -40,7 +40,7 @@ import type {
   SignalItem,
   Sink,
   Source,
-} from "./ports";
+} from "./ports.ts";
 
 /** What `writeArticle` accepts as "your data". */
 export type ArticleInput = SignalItem[] | DiscoverySignal | string | Source;

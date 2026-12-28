@@ -23,8 +23,8 @@ import {
   buildSignalText,
   discoverStory,
   type DiscoveryDeps,
-} from "./discovery";
-import { type DiscoverySignal, type SignalItem } from "./ports";
+} from "./discovery.ts";
+import { type DiscoverySignal, type SignalItem } from "./ports.ts";
 
 // The engine's stable trigram cutoff default (adapter binds BLOG_DEDUP_THRESHOLD
 // → 0.37). The threshold is now a parameter; this check pins the default.

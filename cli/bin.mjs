@@ -4,12 +4,9 @@
  *
  * Plain JavaScript on purpose, and a shim rather than the CLI itself.
  *
- * This package ships raw TypeScript with extensionless relative imports
- * (`from "./index"`), which is what every bundler and `tsx` expect and what
- * plain Node cannot resolve — Node's ESM resolver requires a file extension,
- * so its own type-stripping is not enough. That is not new: the README has
- * always said the package is consumed "via tsx or your own bundler". The CLI
- * simply inherits it.
+ * This package ships raw TypeScript, and plain Node reads none inside
+ * `node_modules`, where the package is installed: its own type-stripping
+ * (22.18 and later) stops at that door.
  *
  * So this shim registers `tsx`'s ESM loader, then imports the real CLI. `tsx`
  * is an OPTIONAL dependency: installed by default, so `npx ai-journalist`
@@ -31,9 +28,9 @@ try {
       "",
       "    npm i tsx",
       "",
-      "Why: this package ships TypeScript source, and plain Node cannot resolve",
-      "its imports without a loader. The library itself is unaffected — bundle it",
-      "or import it through tsx as usual.",
+      "Why: this package ships TypeScript source, which plain Node does not read",
+      "inside node_modules. The library itself is unaffected — bundle it or",
+      "import it through tsx as usual.",
       "",
     ].join("\n"),
   );

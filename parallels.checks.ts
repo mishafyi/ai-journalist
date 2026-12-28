@@ -1,5 +1,5 @@
-import { proposeParallels, verifyParallel, selectParallel } from "./parallels";
-import type { LlmClient } from "./ports";
+import { proposeParallels, verifyParallel, selectParallel } from "./parallels.ts";
+import type { LlmClient } from "./ports.ts";
 
 async function main(): Promise<void> {
   let failures = 0;

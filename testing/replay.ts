@@ -18,7 +18,7 @@
  * file touches neither; it only wraps the ports.
  */
 import { createHash } from "node:crypto";
-import type { Embedder, LlmClient, SearchClient, SearchResult } from "../ports";
+import type { Embedder, LlmClient, SearchClient, SearchResult } from "../ports.ts";
 
 /** A captured set of port calls, keyed by the sha256 of each call's args. */
 export type Fixture<T> = Record<string, T>;

@@ -21,7 +21,7 @@
  * Imports only `./ports` + the pure `rss-parser` lib — nothing from a host app, no SDKs.
  */
 import Parser from "rss-parser";
-import type { DiscoverySignal, SignalItem, Source } from "../ports";
+import type { DiscoverySignal, SignalItem, Source } from "../ports.ts";
 
 export interface RssSourceConfig {
   /** Feed URLs to pull, parsed + concatenated in order. */

@@ -1,5 +1,5 @@
 /** Checks for run-context.ts. Run: npx tsx run-context.checks.ts */
-import { createRunContext } from "./run-context";
+import { createRunContext } from "./run-context.ts";
 let f = 0,
   p = 0;
 const ok = (n: string, c: boolean): void => {

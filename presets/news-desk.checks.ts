@@ -1,14 +1,14 @@
-import { DATA_PLAYS, FRED_TITLES, AUDIT_MODEL, AUDIT_TEMPERATURE, READABILITY_RULES, originalStoryOf, PERSONAS, SERP_TITLE_CHARS, auditColumn, pickVoice, tagStory, protectedNames, checkAuthorVersionContract, createNewsDesk, evidenceWordCap, fredChartUrl, isEnglishHeadline, pickHeadline, stripFurniture, translateHeadline, validateHeadline, voiceBlock, withVoice } from "./news-desk";
-import { readRules } from "../rules";
-import type { NewsDeskKnobs } from "./news-desk";
-import { NO_PARALLEL_PHRASE } from "../gates";
-import { proposeParallels } from "../parallels";
-import type { BrandProfile, GeneratedPost, LlmClient, SearchClient, Sink } from "../ports";
-import type { createDefaultInternals } from "./default";
-import type { TrendingStory } from "../sources/google-news";
-import type { OutletItem } from "../sources/newswire";
-import type { Plan } from "../planning";
-import type { GeneratedArticle } from "../pipeline";
+import { DATA_PLAYS, FRED_TITLES, AUDIT_MODEL, AUDIT_TEMPERATURE, READABILITY_RULES, originalStoryOf, PERSONAS, SERP_TITLE_CHARS, auditColumn, pickVoice, tagStory, protectedNames, checkAuthorVersionContract, createNewsDesk, evidenceWordCap, fredChartUrl, isEnglishHeadline, pickHeadline, stripFurniture, translateHeadline, validateHeadline, voiceBlock, withVoice } from "./news-desk.ts";
+import { readRules } from "../rules.ts";
+import type { NewsDeskKnobs } from "./news-desk.ts";
+import { NO_PARALLEL_PHRASE } from "../gates.ts";
+import { proposeParallels } from "../parallels.ts";
+import type { BrandProfile, GeneratedPost, LlmClient, SearchClient, Sink } from "../ports.ts";
+import type { createDefaultInternals } from "./default.ts";
+import type { TrendingStory } from "../sources/google-news.ts";
+import type { OutletItem } from "../sources/newswire.ts";
+import type { Plan } from "../planning.ts";
+import type { GeneratedArticle } from "../pipeline.ts";
 
 const STORY1 = "Senate passes sweeping tariff bill after marathon vote";
 const STORY2 = "Central bank raises interest rates to twenty-year high";
@@ -836,7 +836,7 @@ async function orchestrationChecks(): Promise<void> {
     evidenceWordCap(9, 60000, 1500) === 1500, String(evidenceWordCap(9, 60000, 1500)));
 
   // The fallback dek is never cut (operator, 2026-09-19).
-  const { dekFrom, firstValid, splitHeadlineLines, validateDek } = await import("./news-desk");
+  const { dekFrom, firstValid, splitHeadlineLines, validateDek } = await import("./news-desk.ts");
   const longPara = "They want you looking at the scandal. " + "x".repeat(200);
   ok("dekFrom: the first prose paragraph, whole",
     dekFrom(`## A heading\n\n${longPara}\n\nNext paragraph.`) === longPara, dekFrom(longPara));
@@ -869,7 +869,7 @@ async function orchestrationChecks(): Promise<void> {
     "");
   // Production, 2026-09-19: both Title Case headlines were refused as naming
   // "Exposes", "Empty" and "Shell"; the paper's style is sentence case.
-  const { sentenceCase } = await import("./news-desk");
+  const { sentenceCase } = await import("./news-desk.ts");
   const RIYADH = "## The fire at Riyadh\n\nSmoke rose near Riyadh airport after air raid alerts, and Aramco said a depot burned. Saudi Arabia leans on Washington, and the Saudi-led coalition has not answered. The US sent no new batteries.";
   const cased = sentenceCase("Aramco Fire Near Riyadh Airport Exposes Limits of Saudi Defense", RIYADH);
   ok("sentenceCase: Title Case goes to sentence case, the column's names kept",
@@ -1030,6 +1030,10 @@ async function orchestrationChecks(): Promise<void> {
     && vh("Elena Rossi on how Brussels blinked and Beijing collected").some((f) =>
       f === "names the columnist"),
     vh("Opinion | Brussels blinked and Beijing collected the winnings").join("; "));
+
+  ok("with no columnist to name, no headline names one",
+    validateHeadline("Brussels blinked and Beijing collected the winnings", { body: "Brussels blinked. Beijing collected the winnings.", sourceHeadline: "EU retreats", personaName: "", maxChars: 70 }).length === 0,
+    validateHeadline("Brussels blinked and Beijing collected the winnings", { body: "Brussels blinked. Beijing collected the winnings.", sourceHeadline: "EU retreats", personaName: "", maxChars: 70 }).join("; "));
 
   ok("a hyphenated name is not a fabricated name — the live desk rejected Mette-Marit for this",
     validateHeadline("Mette-Marit's silence says more than the palace will", {

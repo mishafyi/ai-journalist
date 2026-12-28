@@ -3,8 +3,8 @@
 import { spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import type { DatagodClient } from "../clients/datagod";
-import { budgetSpent, groupsUnder, itemCount, normQuote, openDoc, parseEndpoints, parseGuide, partBudget, refListed, splitText, unsupportedInDoc, validCall } from "./dossier-research";
+import type { DatagodClient } from "../clients/datagod.ts";
+import { budgetSpent, groupsUnder, itemCount, normQuote, openDoc, parseEndpoints, parseGuide, partBudget, refListed, splitText, unsupportedInDoc, validCall } from "./dossier-research.ts";
 
 let failed = 0;
 const ok = (cond: boolean, msg: string, detail = ""): void => {

@@ -25,9 +25,9 @@
  * "images"|…>`.
  */
 import { Firecrawl, type ScrapeOptions } from "firecrawl";
-import type { SearchClient, SearchResult } from "../ports";
-import { describeError } from "./trace";
-import type { Tracer } from "./trace";
+import type { SearchClient, SearchResult } from "../ports.ts";
+import { describeError } from "./trace.ts";
+import type { Tracer } from "./trace.ts";
 
 /** A union-shaped Firecrawl web hit — `SearchResultWeb` fields plus the
  *  `markdown` a scraped `Document` carries. Both are optional on the union. */

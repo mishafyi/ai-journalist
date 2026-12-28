@@ -14,8 +14,8 @@
  * nothing from a host app, no `process.env`, no SDKs.
  */
 import { readFile } from "node:fs/promises";
-import type { DiscoverySignal, GroundingFacts, Source } from "../ports";
-import { parseFacts, parseSignal } from "../schemas";
+import type { DiscoverySignal, GroundingFacts, Source } from "../ports.ts";
+import { parseFacts, parseSignal } from "../schemas.ts";
 
 export interface FileSourceConfig {
   /** Path to a JSON file containing a `DiscoverySignal`. Required. */

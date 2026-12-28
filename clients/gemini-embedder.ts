@@ -48,8 +48,8 @@
  * per run and dies with it.
  */
 import { GoogleGenAI } from "@google/genai";
-import type { Embedder } from "../ports";
-import { createRotation, dayLedger, GeminiExhausted, SERVER_ERROR_RETRY } from "./gemini-llm";
+import type { Embedder } from "../ports.ts";
+import { createRotation, dayLedger, GeminiExhausted, SERVER_ERROR_RETRY } from "./gemini-llm.ts";
 
 /**
  * Texts per request. The API's own ceiling, not a guess — see the header.

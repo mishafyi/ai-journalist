@@ -16,7 +16,7 @@ import {
   META_PROSE_RE,
   COT_PREFIX_RE,
   PREAMBLE_LINE_RE,
-} from "./text-defaults";
+} from "./text-defaults.ts";
 
 let failures = 0;
 const ok = (name: string, cond: boolean, detail: string): void => {

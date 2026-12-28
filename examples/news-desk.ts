@@ -17,11 +17,11 @@
  * Without the env it prints SKIP and exits 0, so it is safe to run anywhere.
  */
 import { writeFile, mkdir } from "node:fs/promises";
-import { createNewsDesk } from "../presets/news-desk";
-import { createOllamaLlm } from "../clients/ollama-llm";
-import { createFirecrawlSearch } from "../clients/firecrawl-search";
-import type { OutletFeed } from "../sources/newswire";
-import type { BrandProfile, GeneratedPost, PersonaProfile, PublishResult, Sink } from "../ports";
+import { createNewsDesk } from "../presets/news-desk.ts";
+import { createOllamaLlm } from "../clients/ollama-llm.ts";
+import { createFirecrawlSearch } from "../clients/firecrawl-search.ts";
+import type { OutletFeed } from "../sources/newswire.ts";
+import type { BrandProfile, GeneratedPost, PersonaProfile, PublishResult, Sink } from "../ports.ts";
 
 /** Outlets whose reporting the desk is willing to build a story on. Probe a
  *  candidate before adding it: `npx tsx examples/probe-feeds.ts <url>`. */

@@ -5,9 +5,9 @@
  *
  * Run: npx tsx presets/author-versions.checks.ts
  */
-import { NO_PARALLEL_PHRASE } from "../gates";
-import type { LlmClient } from "../ports";
-import { checkAuthorVersionContract, composeAuthorVersion, PERSONAS } from "./news-desk";
+import { NO_PARALLEL_PHRASE } from "../gates.ts";
+import type { LlmClient } from "../ports.ts";
+import { checkAuthorVersionContract, composeAuthorVersion, PERSONAS } from "./news-desk.ts";
 
 let failures = 0;
 const ok = (name: string, cond: boolean, detail: string): void => {

@@ -31,10 +31,10 @@
  * couplings became injected. The golden guard replays the whole thing through
  * `runBlogAuto` → `main` → here.
  */
-import { discoverStory, planForTopic } from "./discovery";
-import { buildDigest, recastTheme } from "./digest";
-import { themeOf, type Plan } from "./planning";
-import { type GeneratedPost, type RunInput } from "./ports";
+import { discoverStory, planForTopic } from "./discovery.ts";
+import { buildDigest, recastTheme } from "./digest.ts";
+import { themeOf, type Plan } from "./planning.ts";
+import { type GeneratedPost, type RunInput } from "./ports.ts";
 
 /**
  * The one-call entry (also importable via the "./write-article" subpath).
@@ -50,7 +50,7 @@ export {
   type ArticleInput,
   type WriteArticleOptions,
   type WrittenArticle,
-} from "./write-article";
+} from "./write-article.ts";
 
 // Re-exported module surface (also importable via the "./digest" subpath).
 export {
@@ -58,7 +58,7 @@ export {
   recastTheme,
   RecastResult,
   type DigestDeps,
-} from "./digest";
+} from "./digest.ts";
 
 /**
  * Run the full pipeline: discover (or plan the fixed topic) → generate → publish.

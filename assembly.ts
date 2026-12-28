@@ -14,7 +14,7 @@
  * The two editor passes are INJECTED through `AssemblyDeps` (built by the host
  * adapter) so this module imports nothing back from the adapter — no cycle.
  */
-import { type Plan } from "./planning";
+import { type Plan } from "./planning.ts";
 
 /**
  * The editor passes Phase 3 needs, injected by the orchestrator (the host

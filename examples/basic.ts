@@ -21,12 +21,12 @@
  * example stays self-contained and offline. The point of the demo is the
  * port wiring + call order, not the (proprietary) gate chain itself.
  */
-import { runPipeline } from "../index";
-import type { GeneratedArticle } from "../pipeline";
-import type { Plan } from "../planning";
-import type { DiscoveryDeps } from "../discovery";
-import type { SectionWriterDeps } from "../section-writer";
-import type { AssemblyDeps } from "../assembly";
+import { runPipeline } from "../index.ts";
+import type { GeneratedArticle } from "../pipeline.ts";
+import type { Plan } from "../planning.ts";
+import type { DiscoveryDeps } from "../discovery.ts";
+import type { SectionWriterDeps } from "../section-writer.ts";
+import type { AssemblyDeps } from "../assembly.ts";
 import type {
   BrandProfile,
   DiscoverySignal,
@@ -38,7 +38,7 @@ import type {
   SearchClient,
   Sink,
   Source,
-} from "../ports";
+} from "../ports.ts";
 
 /** The generic brand the demo publishes under — no real outlet. */
 const brand: BrandProfile = {

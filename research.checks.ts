@@ -14,9 +14,9 @@ import {
   createResearchStack,
   extractEvidence,
   createExtractiveResearch,
-} from "./research";
-import type { LlmClient, SearchClient, SearchResult } from "./ports";
-import { readRules } from "./rules";
+} from "./research.ts";
+import type { LlmClient, SearchClient, SearchResult } from "./ports.ts";
+import { readRules } from "./rules.ts";
 
 let failures = 0;
 const ok = (name: string, cond: boolean, detail: string): void => {
@@ -469,7 +469,7 @@ function fakeLlm(
     JSON.stringify(parts));
 }
 {
-  const { isTeaserContent } = await import("./research");
+  const { isTeaserContent } = await import("./research.ts");
   ok("teaser: under-floor is teaser", isTeaserContent("short", 400), "short/400");
   ok("teaser: marker text is teaser even when long",
     isTeaserContent(`${"x".repeat(500)} Subscribe to continue reading ${"y".repeat(200)}`, 400),
@@ -481,12 +481,12 @@ function fakeLlm(
     async complete(): Promise<string> { llmT.prompts.push("x"); return "- fact"; },
     async completeStructured(): Promise<never> { throw new Error("unused"); } };
   const scT = {
-    async search(): Promise<import("./ports").SearchResult[]> {
+    async search(): Promise<import("./ports.ts").SearchResult[]> {
       return [{ title: "Paywalled", url: "https://p.example/a", snippet: "the snippet",
         content: `${"z".repeat(600)} Sign in to continue reading` }];
     },
-  } as import("./ports").SearchClient;
-  const extractiveT = createExtractiveResearch({ llm: llmT as unknown as import("./ports").LlmClient,
+  } as import("./ports.ts").SearchClient;
+  const extractiveT = createExtractiveResearch({ llm: llmT as unknown as import("./ports.ts").LlmClient,
     search: scT, pagesPerTopic: 1, chunkChars: 24_000, maxChunksPerPage: 4, minContentChars: 400 });
   const rT = await extractiveT("teaser demotion check");
   ok("extractive: marker page demoted to snippet, zero LLM calls",

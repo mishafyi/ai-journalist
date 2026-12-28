@@ -4,8 +4,8 @@
  * Covers the pure assemble(). tieTogether is the existing runEdit/runFinalEdit
  * LLM passes (integration-verified in the dry-run).
  */
-import { assemble } from "./assembly";
-import { type Plan } from "./planning";
+import { assemble } from "./assembly.ts";
+import { type Plan } from "./planning.ts";
 
 let passed = 0;
 let failed = 0;

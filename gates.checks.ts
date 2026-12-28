@@ -31,8 +31,8 @@ import {
   corroborationBlockers,
   structureBlockers,
   type GateDeps,
-} from "./gates";
-import { trigramSimilarity } from "./primitives";
+} from "./gates.ts";
+import { trigramSimilarity } from "./primitives.ts";
 
 // Stub global fetch so runTitle's gatherSearchTerms (live Google autocomplete)
 // is deterministic + network-free — returns the empty [query, []] shape, so the

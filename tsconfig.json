@@ -2,12 +2,8 @@
   "compilerOptions": {
     "target": "ES2022",
     "lib": ["ES2022"],
-    // ESM + bundler resolution mirrors the root tsconfig (module "esnext",
-    // moduleResolution "bundler"): the engine source uses extensionless relative
-    // imports (`./planning`), so it type-checks IDENTICALLY here. NodeNext would
-    // demand `.js` on every relative import — an invasive core rewrite the carve
-    // deliberately avoided. `allowImportingTsExtensions` lets `build` emit while
-    // the sources stay extensionless; `noEmit` is flipped off for the build run.
+    // Relative imports carry their `.ts` extension, so plain Node (22.18+) runs the
+    // source as it is, like `tsx` and every bundler (plain-node.checks.ts).
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "allowImportingTsExtensions": true,

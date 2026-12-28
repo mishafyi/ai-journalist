@@ -7,8 +7,8 @@
  * a live run once dated the Suez Crisis to 1967).
  */
 import { z } from "zod";
-import type { LlmClient } from "./ports";
-import { readRules } from "./rules";
+import type { LlmClient } from "./ports.ts";
+import { readRules } from "./rules.ts";
 
 const PRECEDENT_RULES = readRules("precedents");
 

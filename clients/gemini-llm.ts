@@ -22,9 +22,9 @@ import { ApiError, GoogleGenAI } from "@google/genai";
 import type { HttpRetryOptions } from "@google/genai";
 import { z } from "zod";
 import type { ZodType } from "zod";
-import type { LlmClient } from "../ports";
-import { describeError } from "./trace";
-import type { Tracer } from "./trace";
+import type { LlmClient } from "../ports.ts";
+import { describeError } from "./trace.ts";
+import type { Tracer } from "./trace.ts";
 
 export interface GeminiLlmConfig {
   /** Every key available, each from a SEPARATE Google project (limits are per
@@ -130,8 +130,7 @@ interface Retryable {
 /** Milliseconds from `nowMs` to the next midnight Pacific, when
  *  requests-per-day quotas reset (https://ai.google.dev/gemini-api/docs/rate-limits).
  *  On the two DST days it is an hour off either way; a pair parked an hour
- *  early answers the same refusal and is parked again. Mirrored in
- *  lorien-times `scripts/gemini.mjs`. */
+ *  early answers the same refusal and is parked again. */
 export function untilPacificMidnight(nowMs: number): number {
   const at = Object.fromEntries(
     new Intl.DateTimeFormat("en-US", {
@@ -178,7 +177,7 @@ const NETWORK_CODES = new Set([
  * that key — read from the SDK's ApiError (its HTTP `status`, and Google's
  * error body, google.rpc.Status, which the SDK passes as the message's JSON)
  * or from Node's network errors. Anything else is not Google's answer and is
- * thrown. Mirrored in lorien-times `scripts/gemini.mjs`.
+ * thrown.
  */
 function retryableAfter(err: unknown): Retryable | null {
   if (err instanceof ApiError) {
@@ -229,16 +228,11 @@ function retryableAfter(err: unknown): Retryable | null {
  * Ollama is still installed for — while a 400 for a malformed prompt must not
  * be quietly re-run on another engine, because that hides the bug instead of
  * fixing it.
- *
- * The plain-node mirror in the site repo (`scripts/gemini.mjs`) has had this
- * since 2026-09-08 and this side did not, so the desk could only tell "the
- * quota is gone" from "the request is broken" by matching on message text.
- * The embed path did not try, and one exhausted daily quota killed every run.
  */
 export class GeminiExhausted extends Error {}
 
 /** Every model of a call has spent its day on every key: no wait helps before
- *  midnight Pacific. Mirrored in the site's `scripts/gemini.mjs`. */
+ *  midnight Pacific. */
 export class GeminiDaySpent extends GeminiExhausted {}
 
 /** A key Google answers as revoked or its project disabled. The ring never
@@ -264,7 +258,7 @@ type LedgerData = z.infer<typeof LedgerSchema>;
 /** The day ledger, shared by every process through the JSON file at `path`
  *  (`GEMINI_DAY_LEDGER`), so a later run does not ask a spent model again;
  *  with no path it lives in this process. It holds the first 12 hex of each
- *  key's SHA-256, never the key. Mirrored in the site's `scripts/gemini.mjs`. */
+ *  key's SHA-256, never the key. */
 export function dayLedger(path: string | undefined, keys: readonly string[], now: () => number): DayLedger {
   const prints = keys.map((k) => createHash("sha256").update(k).digest("hex").slice(0, 12));
   let local: LedgerData = {};
@@ -294,8 +288,10 @@ export function dayLedger(path: string | undefined, keys: readonly string[], now
         local = next;
         return;
       }
-      writeFileSync(`${path}.partial`, `${JSON.stringify(next, null, 2)}\n`);
-      renameSync(`${path}.partial`, path);
+      // The process's own name: two that write at once must not share one.
+      const partial = `${path}.${process.pid}.partial`;
+      writeFileSync(partial, `${JSON.stringify(next, null, 2)}\n`);
+      renameSync(partial, path);
     },
   };
 }
@@ -448,25 +444,17 @@ function firstJsonValue(text: string): string {
   return stripped.slice(start);
 }
 
+/** One SDK client a key: the key is fixed at construction. `createRotation` says which one to ask; its failures are
+ *  read by the SDK's own error class, so a host sends its requests through these clients, not through its own copy.
+ *  A request that has taken five minutes is not going to answer, and the SDK has no timeout of its own.
+ *  v1beta, not the SDK's v1 default since 3.0: the preview models, JSON-schema output and the per-part media
+ *  resolution are served there. */
+export function createRing(apiKeys: readonly string[]): GoogleGenAI[] {
+  return apiKeys.map((apiKey) => new GoogleGenAI({ apiKey, apiVersion: "v1beta", httpOptions: { timeout: REQUEST_TIMEOUT_MS, retryOptions: SERVER_ERROR_RETRY } }));
+}
+
 export function createGeminiLlm(cfg: GeminiLlmConfig): LlmClient {
-  // One SDK client per key — the key is fixed at construction, so a ring of
-  // keys is a ring of clients.
-  // A request that has taken five minutes is not going to answer. The SDK has
-  // no default timeout, so without this a dead stream holds the await until
-  // the caller's own cap kills the whole run.
-  const ring = cfg.apiKeys.map(
-    (apiKey) =>
-      new GoogleGenAI({
-        apiKey,
-        // v1beta, not the SDK's v1 default since 3.0: the preview models and
-        // JSON-schema output are served there.
-        apiVersion: "v1beta",
-        httpOptions: {
-          timeout: REQUEST_TIMEOUT_MS,
-          retryOptions: SERVER_ERROR_RETRY,
-        },
-      }),
-  );
+  const ring = createRing(cfg.apiKeys);
   const rotate = createRotation(
     cfg.models,
     ring.length,

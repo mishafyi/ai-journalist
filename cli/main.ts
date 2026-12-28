@@ -21,8 +21,8 @@ import { dirname, resolve } from "node:path";
 import { Command } from "commander";
 import * as p from "@clack/prompts";
 import { config as loadEnv } from "dotenv";
-import { writeArticle } from "../write-article";
-import { parseSignal } from "../schemas";
+import { writeArticle } from "../write-article.ts";
+import { parseSignal } from "../schemas.ts";
 import {
   availableLlmProviders,
   availableSearchProviders,
@@ -32,7 +32,7 @@ import {
   SEARCH_SETUP_HELP,
   type LlmProvider,
   type SearchProvider,
-} from "../clients/auto";
+} from "../clients/auto.ts";
 
 /** Every provider the wizard can offer, with what each one costs the user. */
 const LLM_CHOICES: Array<{ value: LlmProvider; label: string; hint: string; env: string }> = [

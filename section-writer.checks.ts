@@ -12,8 +12,8 @@ import {
   writeOneSection,
   type SectionResult,
   type SectionWriterDeps,
-} from "./section-writer";
-import { themeOf, type Plan } from "./planning";
+} from "./section-writer.ts";
+import { themeOf, type Plan } from "./planning.ts";
 
 let passed = 0;
 let failed = 0;

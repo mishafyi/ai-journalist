@@ -23,21 +23,21 @@
  * and omits `enrichment` (→ `neutralEnrichment()`): the core writer runs without
  * any first-party data / link tail.
  */
-import { runGeneration } from "../pipeline";
+import { runGeneration } from "../pipeline.ts";
 import type {
   GeneratedArticle,
   PipelineBoardCompany,
   PipelineDeps,
   PipelineEnrichment,
-} from "../pipeline";
-import { runEdit, runFinalEdit } from "../gates";
-import type { GateDeps } from "../gates";
-import { createRunContext } from "../run-context";
-import type { DiscoveryDeps } from "../discovery";
-import type { SectionWriterDeps } from "../section-writer";
-import type { AssemblyDeps } from "../assembly";
-import type { Plan, PlanSection } from "../planning";
-import type { ResearchStack } from "../research";
+} from "../pipeline.ts";
+import { runEdit, runFinalEdit } from "../gates.ts";
+import type { GateDeps } from "../gates.ts";
+import { createRunContext } from "../run-context.ts";
+import type { DiscoveryDeps } from "../discovery.ts";
+import type { SectionWriterDeps } from "../section-writer.ts";
+import type { AssemblyDeps } from "../assembly.ts";
+import type { Plan, PlanSection } from "../planning.ts";
+import type { ResearchStack } from "../research.ts";
 import type {
   BrandProfile,
   Embedder,
@@ -46,8 +46,8 @@ import type {
   LlmClient,
   SearchClient,
   Source,
-} from "../ports";
-import { cosineSimilarity } from "../text";
+} from "../ports.ts";
+import { cosineSimilarity } from "../text.ts";
 import {
   stripPreambleAndFence,
   isArticleShaped,
@@ -60,8 +60,8 @@ import {
   META_PROSE_RE,
   COT_PREFIX_RE,
   PREAMBLE_LINE_RE,
-} from "./text-defaults";
-import headlines from "../headlines.json";
+} from "./text-defaults.ts";
+import headlines from "../headlines.json" with { type: "json" };
 
 /**
  * The tunable numeric knobs the pipeline reads, with the engine's documented

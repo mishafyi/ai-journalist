@@ -12,9 +12,9 @@
  */
 import { z } from "zod";
 import type { ZodType } from "zod";
-import type { LlmClient } from "../ports";
-import { describeError } from "./trace";
-import type { Tracer } from "./trace";
+import type { LlmClient } from "../ports.ts";
+import { describeError } from "./trace.ts";
+import type { Tracer } from "./trace.ts";
 
 export interface OllamaLlmConfig {
   /** Server base URL, e.g. "http://Mikes-Mac-mini.local:11434". */

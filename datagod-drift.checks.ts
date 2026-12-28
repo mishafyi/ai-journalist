@@ -8,7 +8,7 @@
  *
  *   npx tsx datagod-drift.checks.ts
  */
-import { DATA_PLAYS, FRED_SERIES_WHITELIST } from "./presets/news-desk";
+import { DATA_PLAYS, FRED_SERIES_WHITELIST } from "./presets/news-desk.ts";
 
 const INDEX_URL =
   "https://raw.githubusercontent.com/mishafyi/datagod/main/docs/endpoints.csv";

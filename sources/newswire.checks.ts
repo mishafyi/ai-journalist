@@ -1,4 +1,4 @@
-import { createNewswire , repairEntities } from "./newswire";
+import { createNewswire , repairEntities } from "./newswire.ts";
 
 async function main(): Promise<void> {
   let failures = 0;

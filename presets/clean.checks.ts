@@ -1,8 +1,8 @@
 /** Page cleaner: one scraped page in, the article's own text out.
  *  Run: npx tsx presets/clean.checks.ts */
-import { readRules } from "../rules";
-import { CLEAN_MODEL, cleanPage } from "./clean";
-import type { LlmClient } from "../ports";
+import { readRules } from "../rules.ts";
+import { CLEAN_MODEL, cleanPage } from "./clean.ts";
+import type { LlmClient } from "../ports.ts";
 
 let failed = 0;
 const ok = (name: string, cond: boolean, detail = ""): void => {

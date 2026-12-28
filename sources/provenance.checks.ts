@@ -1,4 +1,4 @@
-import { provenanceOf } from "./provenance";
+import { provenanceOf } from "./provenance.ts";
 
 async function main(): Promise<void> {
   let failures = 0;
