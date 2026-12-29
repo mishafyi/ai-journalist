@@ -3,10 +3,10 @@
  *
  * The host hands over the ledger; `recentCovered` keeps the last 72 hours
  * (undated entries stay — we cannot prove they are old). `judgeCovered` shows
- * the model that list, newest first, each column with its age, so the index
- * lands on the thread's LATEST column — the one `withinCooldown` then measures —
- * and asks for facts: which column, what each of the two reports, whether it has
- * happened. The verdict is code's. Asked for SAME / FOLLOWUP / NEW itself, the
+ * the model that list, newest first, each column with its age, and asks for facts:
+ * which columns are on its story, what they and it report, whether it has
+ * happened. The verdict is code's, and so is the thread's LATEST column, the one
+ * `withinCooldown` then measures: asked for it, the model names an older one. Asked for SAME / FOLLOWUP / NEW itself, the
  * model filed "US military strikes on Cuba" as a followup of "Donald Trump weighs
  * potential military options against Cuba", and the paper's day had no word of
  * the strike (2026-12-28). Embeddings never see this path: their cosine
@@ -62,7 +62,7 @@ const CoveredSchema = z.object({
   // What TRENDING says comes first: the model reads it before it looks for its column.
   trending: z.string(),
   happened: z.boolean(),
-  index: z.number().int(),
+  columns: z.array(z.number().int()),
   column: z.string(),
   column_happened: z.boolean(),
   reported: z.boolean(),
@@ -105,7 +105,7 @@ export async function judgeCovered(args: {
         schemaName: "covered_check",
         temperature: 0,
       });
-      const topic = shown[out.index - 1];
+      const topic = shown.find((_, i) => out.columns.includes(i + 1));
       if (topic === undefined) return { kind: "new" };
       // What a column only expected is a story of its own once it happens, and so is what has happened since.
       if (out.happened && !(out.column_happened && out.reported)) return { kind: "new" };

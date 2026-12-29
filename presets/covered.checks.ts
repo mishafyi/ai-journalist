@@ -65,8 +65,8 @@ const recent = [
   { title: "Senate passes sweeping tariff bill after marathon vote", slug: "tariffs" },
 ];
 
-/** The model's facts about TRENDING: the column it belongs to, and what each of them reports. */
-const facts = (index: number, reported: boolean, happened: boolean): Record<string, unknown> => ({ trending: "t", happened, index, column: index === 0 ? "" : "c", column_happened: index !== 0, reported });
+/** The model's facts about TRENDING: the column it belongs to, none for 0, and what each of them reports. */
+const facts = (index: number, reported: boolean, happened: boolean): Record<string, unknown> => ({ trending: "t", happened, columns: index === 0 ? [] : [index], column: index === 0 ? "" : "c", column_happened: index !== 0, reported });
 
 {
   const llm = fakeLlm(facts(1, true, true));
@@ -177,6 +177,10 @@ const newer = { title: "Judge blocks the press ban", slug: "newer", date: new Da
     user,
   );
   ok("the index counts in the printed order", hit.kind === "followup" && hit.topic.slug === "newer", JSON.stringify(hit));
+  // Asked for the newest one, the model gave an analysis of Cuba's next leader the column on Trump's options, 28 hours old, not
+  // the one on the strike, 2 hours old, and it became a second Short on the strike that evening (2026-12-28).
+  const both = await judgeCovered({ llm: fakeLlm({ ...facts(2, false, false), columns: [2, 9, 1] }), headline: "Reporters return to the White House", reports: [], recent: [older, undated, newer], now: NOW });
+  ok("of all the columns on its story, a FOLLOWUP is of the newest", both.kind === "followup" && both.topic.slug === "newer", JSON.stringify(both));
 }
 
 // A FOLLOWUP of a column younger than the cooldown files as developing.
