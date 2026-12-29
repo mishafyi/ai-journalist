@@ -35,6 +35,9 @@ export interface GeminiLlmConfig {
   /** Free models in preference order; the first that answers serves the call.
    *  A call naming its own model pins to that one and does not rotate. */
   models: readonly string[];
+  /** What one model may take to answer, all its tries together, before the next is asked. The SDK's own `timeout` bounds each
+   *  try, and it tries again after one; the ring's five minutes a try when undefined. */
+  answerWithinMs?: number;
   trace?: Tracer;
   /** Where a throttle wait announces itself; silent when absent. */
   log?: (line: string) => void;
@@ -463,6 +466,7 @@ export function createGeminiLlm(cfg: GeminiLlmConfig): LlmClient {
   );
   const pin = (candidate: string | undefined): string | undefined =>
     candidate === undefined || candidate.trim() === "" ? undefined : candidate;
+  const limit = (): { abortSignal?: AbortSignal } => (cfg.answerWithinMs === undefined ? {} : { abortSignal: AbortSignal.timeout(cfg.answerWithinMs) });
 
   return {
     async complete({ system, prompt, model, temperature }) {
@@ -486,6 +490,7 @@ export function createGeminiLlm(cfg: GeminiLlmConfig): LlmClient {
               model: chosen,
               contents: prompt,
               config: {
+                ...limit(),
                 ...(system === undefined ? {} : { systemInstruction: system }),
                 ...(temperature === undefined ? {} : { temperature }),
               },
@@ -550,6 +555,7 @@ export function createGeminiLlm(cfg: GeminiLlmConfig): LlmClient {
               model: chosen,
               contents,
               config: {
+                ...limit(),
                 responseMimeType: "application/json",
                 responseJsonSchema: z.toJSONSchema(args.schema) as Record<
                   string,
