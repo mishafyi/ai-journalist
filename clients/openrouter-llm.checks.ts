@@ -48,7 +48,7 @@ async function checkPreferredModel(): Promise<void> {
       const chunk = (delta: Record<string, unknown>, rest: Record<string, unknown>): string => `data: ${JSON.stringify({ id: "gen-1", object: "chat.completion.chunk", created: 1, model: "a/one:free", choices: [{ index: 0, delta, finish_reason: null }], ...rest })}\n\n`;
       res.write(`: OPENROUTER PROCESSING\n\n${chunk({ role: "assistant", content: "", reasoning: "A river…" }, {})}`);
       const [{ content }] = request.messages as { content: string }[];
-      if (content === "Never ends.") return;
+      if (content.startsWith("Never ends")) return;
       if (content === "Thinks for long.") {
         setTimeout(() => res.end(`${chunk({ content: '{"line":"The river rose."}' }, {})}data: [DONE]\n\n`), 2_500);
         return;
@@ -70,6 +70,12 @@ async function checkPreferredModel(): Promise<void> {
   const began = Date.now();
   const late = await write(createOpenRouterLlm({ apiKey: "k", preferredModel: "best/writer:free", answerWithinMs: 400, serverURL }), "Never ends.").then(() => "answered", (e: unknown) => String(e));
   const took = Date.now() - began;
+  // Another writer answered first: its caller stops it, long before its own limit.
+  const other = new AbortController();
+  setTimeout(() => other.abort(), 200);
+  const stoppedAt = Date.now();
+  const stopped = await write(createOpenRouterLlm({ apiKey: "k", preferredModel: "best/writer:free", answerWithinMs: 20_000, stop: other.signal, serverURL }), "Never ends, stopped.").then(() => "answered", (e: unknown) => String(e));
+  const stoppedIn = Date.now() - stoppedAt;
   // As in production, where the library cuts a request at 120 seconds and an answer has ten minutes: read afresh, with a limit of one second.
   process.env.OPENROUTER_CALL_TIMEOUT_MS = "1000";
   const { createOpenRouterLlm: withShortCalls }: typeof import("./openrouter-llm.ts") = await import(`./openrouter-llm.ts?${Date.now()}`);
@@ -89,8 +95,9 @@ async function checkPreferredModel(): Promise<void> {
     ["an answer the provider stops half way is asked for again", again.line === "The river rose." && tries("Stops once.") === 2],
     ["an answer may take longer than the library gives one request", thought === "The river rose." && tries("Thinks for long.") === 1],
     ["one limit holds for all the tries of an answer", late !== "answered" && took < 5_000 && tries("Never ends.") === 1],
+    ["a caller stops it before its limit, and nothing more is asked", stopped !== "answered" && stoppedIn < 5_000 && tries("Never ends, stopped.") === 1],
     ["only providers that take the schema are asked", (request.provider as { require_parameters?: boolean }).require_parameters === true],
-    ["the ranking is of free models that give structured answers", listed.length === 4 && listed[0].includes("top-weekly") && listed[0].includes("structured_outputs")],
+    ["the ranking is of free models that give structured answers", listed.length === 5 && listed[0].includes("top-weekly") && listed[0].includes("structured_outputs")],
   ];
   for (const [name, passed] of checks) process.stdout.write(`${passed ? "PASS" : "FAIL"} ${name}\n`);
   if (checks.some(([, passed]) => !passed)) throw new Error(`preferred model: ${JSON.stringify([asked, listed])}`);

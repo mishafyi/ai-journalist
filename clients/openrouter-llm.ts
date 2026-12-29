@@ -327,7 +327,8 @@ function stripControlChars(s: string): string {
  *     and advancing past any that exhaust (a per-instance dead-set).
  *
  * `preferredModel` is for structured calls: one request names it first and the week's best free
- * models behind it (preferredThenBest), and `answerWithinMs` is what its answer may take, all tries together.
+ * models behind it (preferredThenBest), and `answerWithinMs` is what its answer may take, all tries together;
+ * `stop` ends it sooner.
  * `serverURL` is another host than OpenRouter's, for checks.
  */
 export function createOpenRouterLlm(opts: {
@@ -335,6 +336,7 @@ export function createOpenRouterLlm(opts: {
   defaultModel?: string;
   preferredModel?: string;
   answerWithinMs?: number;
+  stop?: AbortSignal;
   serverURL?: string;
 }): OpenRouterLlmClient {
   const client = new OpenRouter({
@@ -522,7 +524,7 @@ export function createOpenRouterLlm(opts: {
         // One limit for all the tries (`signal`), and for each, or the SDK applies the client's shorter one. None of the
         // SDK's own retries: it repeats a 5xx for an hour, and each counts against the day.
         const timeoutMs = opts.answerWithinMs ?? CALL_TIMEOUT_MS;
-        const options: RequestOptions = { timeoutMs, signal: AbortSignal.timeout(timeoutMs), retries: { strategy: "none" } };
+        const options: RequestOptions = { timeoutMs, signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(opts.stop === undefined ? [] : [opts.stop])]), retries: { strategy: "none" } };
         return withRetry(() => sendStructured(models, args, options), MAX_ATTEMPTS_PER_MODEL, BASE_DELAY_MS);
       }
       return runWithSelection((m) => sendStructured([m], args, {}), pinned);
