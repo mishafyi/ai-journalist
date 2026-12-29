@@ -1,5 +1,7 @@
-1. Compare TRENDING to the numbered RECENT COLUMNS the paper already published, listed newest first, each with its age.
-2. Reply same when TRENDING is the same event as one of those columns: a rewording, a translation, or the same facts under a different headline. Set index to that column's number.
-3. Reply followup when TRENDING is the same thread but a material development: a new number, a new decision, a new death toll, a named party acting. Set index to that column's number. A rehash, a recap, or a second outlet saying the same thing is same, not followup.
-4. Reply new when TRENDING is a different story. Omit index.
-5. When several columns cover the same story, set index to the most recent of them. When none match, reply new.
+1. RECENT COLUMNS are what the paper already published, listed newest first, each with its age.
+2. trending: what TRENDING says, in at most ten words.
+3. happened: true when TRENDING says that something has taken place or is under way: an attack, a storm, a vote, a ruling, a signing, a meeting, an election, an arrest, a resignation, a death. False for a reaction, an analysis, a warning, a plan, a preview or a profile.
+4. index: the number of the newest column on the same story as TRENDING, the same people and the same matter; 0 when there is none.
+5. column: what the column at index says, in at most ten words; empty for 0.
+6. column_happened: true when that column reported something that had taken place; false when it only threatened, planned, weighed, asked for, expected or previewed it, and for 0.
+7. reported: true when that column already says this very thing: a rewording, a translation, a recap, a second outlet.

@@ -65,11 +65,15 @@ const recent = [
   { title: "Senate passes sweeping tariff bill after marathon vote", slug: "tariffs" },
 ];
 
+/** The model's facts about TRENDING: the column it belongs to, and what each of them reports. */
+const facts = (index: number, reported: boolean, happened: boolean): Record<string, unknown> => ({ trending: "t", happened, index, column: index === 0 ? "" : "c", column_happened: index !== 0, reported });
+
 {
-  const llm = fakeLlm({ verdict: "same", index: 1 });
+  const llm = fakeLlm(facts(1, true, true));
   const hit = await judgeCovered({
     llm,
     headline: "Thick smoke seen near Riyadh airport after air raid alerts",
+    reports: [],
     recent: [],
     now: NOW,
   });
@@ -77,10 +81,11 @@ const recent = [
 }
 
 {
-  const llm = fakeLlm({ verdict: "same", index: 1 });
+  const llm = fakeLlm(facts(1, true, true));
   const hit = await judgeCovered({
     llm,
     headline: "Thick smoke seen near Riyadh airport after air raid alerts",
+    reports: ["Smoke over Riyadh airport", "Saudi capital hears explosions"],
     recent,
     now: NOW,
   });
@@ -89,7 +94,8 @@ const recent = [
   ok("the call is covered_check at temperature-shaped structured output", calls[0]?.schemaName === "covered_check", calls[0]?.schemaName);
   ok(
     "the user prompt numbers the recent columns and names the trending headline",
-    calls[0]?.user.includes("TRENDING: Thick smoke seen near Riyadh airport after air raid alerts") &&
+    // "US military action in Cuba" was Google's name for the strike itself: the outlets say what happened.
+    calls[0]?.user.includes("TRENDING: Thick smoke seen near Riyadh airport after air raid alerts\nas its outlets put it: Smoke over Riyadh airport | Saudi capital hears explosions\n") &&
       calls[0]?.user.includes("1. [age unknown] Smoke seen near Riyadh airport") &&
       calls[0]?.user.includes("2. [age unknown] Senate passes sweeping tariff bill"),
     calls[0]?.user ?? "",
@@ -102,48 +108,55 @@ const recent = [
 }
 
 {
-  const llm = fakeLlm({ verdict: "followup", index: 1 });
+  const llm = fakeLlm(facts(1, false, false));
   const hit = await judgeCovered({
     llm,
     headline: "Riyadh's air defenses fail as Houthis expose Saudi fragility",
+    reports: [],
     recent,
     now: NOW,
   });
   ok(
-    "FOLLOWUP returns that column and is not SAME",
+    "a reaction or an analysis is a FOLLOWUP of that column, not SAME",
     hit.kind === "followup" && hit.topic.slug === "riyadh-1",
     JSON.stringify(hit),
   );
 }
 
+// "US military strikes on Cuba" was filed as a followup of "Donald Trump weighs potential military options against
+// Cuba" and held for a day (2026-12-28); so was "Congress overrides Donald Trump's veto" after "Donald Trump vetoes".
 {
-  const llm = fakeLlm({ verdict: "new" });
-  const hit = await judgeCovered({ llm, headline: "Central bank raises rates", recent, now: NOW });
-  ok("NEW is NEW", hit.kind === "new", JSON.stringify(hit));
+  const llm = fakeLlm(facts(1, false, true));
+  const hit = await judgeCovered({ llm, headline: "US military strikes on Cuba", reports: [], recent, now: NOW });
+  ok("what has happened since is NEW, whatever the paper wrote of what led to it", hit.kind === "new", JSON.stringify(hit));
+  // "Nor'easter brings heavy rain" was called one with "Nor'easter expected to bring heavy rain".
+  const expected = fakeLlm({ ...facts(1, true, true), column_happened: false });
+  const storm = await judgeCovered({ llm: expected, headline: "Nor'easter brings heavy rain", reports: [], recent, now: NOW });
+  ok("what a column only expected is NEW once it happens, even when the model calls the two one", storm.kind === "new", JSON.stringify(storm));
 }
 
 {
-  const llm = fakeLlm({ verdict: "same", index: 9 });
-  const hit = await judgeCovered({ llm, headline: "Anything", recent, now: NOW });
+  const llm = fakeLlm(facts(0, false, false));
+  const hit = await judgeCovered({ llm, headline: "Central bank raises rates", reports: [], recent, now: NOW });
+  ok("on no column's story is NEW", hit.kind === "new", JSON.stringify(hit));
+}
+
+{
+  const llm = fakeLlm(facts(9, true, true));
+  const hit = await judgeCovered({ llm, headline: "Anything", reports: [], recent, now: NOW });
   ok("an out-of-range index is treated as NEW", hit.kind === "new", JSON.stringify(hit));
 }
 
 {
-  const llm = fakeLlm({ verdict: "same" });
-  const hit = await judgeCovered({ llm, headline: "Anything", recent, now: NOW });
-  ok("SAME with no index is treated as NEW", hit.kind === "new", JSON.stringify(hit));
-}
-
-{
-  const llm = fakeLlm([new Error("timeout"), { verdict: "new" }]);
-  const hit = await judgeCovered({ llm, headline: "Central bank raises rates", recent, now: NOW });
+  const llm = fakeLlm([new Error("timeout"), facts(0, false, true)]);
+  const hit = await judgeCovered({ llm, headline: "Central bank raises rates", reports: [], recent, now: NOW });
   const n = (llm as never as { calls: unknown[] }).calls.length;
   ok("a thrown first attempt is retried", hit.kind === "new" && n === 2, `kind=${hit.kind} calls=${n}`);
 }
 
 {
   const llm = fakeLlm([new Error("timeout"), new Error("still down")]);
-  const hit = await judgeCovered({ llm, headline: "Central bank raises rates", recent, now: NOW });
+  const hit = await judgeCovered({ llm, headline: "Central bank raises rates", reports: [], recent, now: NOW });
   const n = (llm as never as { calls: unknown[] }).calls.length;
   ok("two thrown attempts block the story without naming a column", hit.kind === "blocked" && n === 2, `kind=${hit.kind} calls=${n}`);
 }
@@ -155,8 +168,8 @@ const recent = [
 const older = { title: "Court filing defends the press ban", slug: "older", date: new Date(NOW - 30 * HOUR).toISOString() };
 const newer = { title: "Judge blocks the press ban", slug: "newer", date: new Date(NOW - 2 * HOUR).toISOString() };
 {
-  const llm = fakeLlm({ verdict: "followup", index: 1 });
-  const hit = await judgeCovered({ llm, headline: "Reporters return to the White House", recent: [older, undated, newer], now: NOW });
+  const llm = fakeLlm(facts(1, false, false));
+  const hit = await judgeCovered({ llm, headline: "Reporters return to the White House", reports: [], recent: [older, undated, newer], now: NOW });
   const user = (llm as never as { calls: { user: string }[] }).calls[0]?.user ?? "";
   ok(
     "the list runs newest first with each column's age; an undated one goes last",

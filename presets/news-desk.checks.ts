@@ -148,8 +148,7 @@ async function orchestrationChecks(): Promise<void> {
       if (args.schemaName === "covered_check") {
         const user = (args.messages ?? []).map((m) => m.content).join("\n");
         const trending = /^TRENDING: (.+)$/m.exec(user)?.[1] ?? "";
-        if (trending === STORY1) return { verdict: "same", index: 1 } as unknown as T;
-        return { verdict: "new" } as unknown as T;
+        return { trending: "t", happened: true, index: trending === STORY1 ? 1 : 0, column: "", column_happened: true, reported: trending === STORY1 } as unknown as T;
       }
       // Scenario 5 only — English-cluster scenarios never reach translation.
       if (args.schemaName === "wire_headline_translation")
@@ -467,7 +466,7 @@ async function orchestrationChecks(): Promise<void> {
     async completeStructured<T>(args: { schemaName?: string; messages?: { content: string }[] }): Promise<T> {
       if (args.schemaName !== "covered_check") return llm.completeStructured(args as never);
       const user = (args.messages ?? []).map((m) => m.content).join("\n");
-      return (/^TRENDING: (.+)$/m.exec(user)?.[1] === STORY1 ? { verdict: "followup", index: 1 } : { verdict: "new" }) as unknown as T;
+      return { trending: "t", happened: false, index: /^TRENDING: (.+)$/m.exec(user)?.[1] === STORY1 ? 1 : 0, column: "", column_happened: true, reported: false } as unknown as T;
     },
   } as unknown as LlmClient;
   for (const [ageHours, cooled] of [[2, true], [30, false]] as const) {

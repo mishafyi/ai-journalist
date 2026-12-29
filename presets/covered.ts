@@ -2,10 +2,14 @@
  * Covered-check: is this trending headline a story the paper already ran?
  *
  * The host hands over the ledger; `recentCovered` keeps the last 72 hours
- * (undated entries stay — we cannot prove they are old). `judgeCovered` asks
- * the model SAME / FOLLOWUP / NEW against that list, newest first, each column
- * with its age, so the index lands on the thread's LATEST column — the one
- * `withinCooldown` then measures. Embeddings never see this path: their cosine
+ * (undated entries stay — we cannot prove they are old). `judgeCovered` shows
+ * the model that list, newest first, each column with its age, so the index
+ * lands on the thread's LATEST column — the one `withinCooldown` then measures —
+ * and asks for facts: which column, what each of the two reports, whether it has
+ * happened. The verdict is code's. Asked for SAME / FOLLOWUP / NEW itself, the
+ * model filed "US military strikes on Cuba" as a followup of "Donald Trump weighs
+ * potential military options against Cuba", and the paper's day had no word of
+ * the strike (2026-12-28). Embeddings never see this path: their cosine
  * floor treated different stories as already covered, and the trigram
  * fallback after quota exhaustion published the same story twice.
  */
@@ -55,13 +59,24 @@ export function recentCovered(
 }
 
 const CoveredSchema = z.object({
-  verdict: z.enum(["same", "followup", "new"]),
-  index: z.number().int().optional(),
+  // What TRENDING says comes first: the model reads it before it looks for its column.
+  trending: z.string(),
+  happened: z.boolean(),
+  index: z.number().int(),
+  column: z.string(),
+  column_happened: z.boolean(),
+  reported: z.boolean(),
 });
+
+/** Outlets' own headlines the model reads beside Google's name for the story: "US military action in Cuba" does not
+ *  say whether there was any. */
+const REPORTS_SHOWN = 4;
 
 export async function judgeCovered(args: {
   llm: LlmClient;
   headline: string;
+  /** The outlets' own headlines for the story. */
+  reports: readonly string[];
   recent: readonly CoveredTopic[];
   now: number;
   log?: (line: string) => void;
@@ -75,31 +90,26 @@ export async function judgeCovered(args: {
       return `${i + 1}. [${age === null ? "age unknown" : `${Math.floor(age / HOUR_MS)}h ago`}] ${t.title}`;
     })
     .join("\n");
+  const reports = args.reports.slice(0, REPORTS_SHOWN).join(" | ");
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     try {
       const out = await args.llm.completeStructured({
         messages: [
           {
             role: "system",
-            content: `You are a wire editor deciding whether a trending headline is a story the paper already published.\n\nRULES:\n${COVERED_RULES}`,
+            content: `You are a wire editor comparing a trending headline with the columns the paper already published.\n\nRULES:\n${COVERED_RULES}`,
           },
-          { role: "user", content: `TRENDING: ${args.headline}\n\nRECENT COLUMNS:\n${list}` },
+          { role: "user", content: `TRENDING: ${args.headline}\n${reports === "" ? "" : `as its outlets put it: ${reports}\n`}\nRECENT COLUMNS:\n${list}` },
         ],
         schema: CoveredSchema,
         schemaName: "covered_check",
         temperature: 0,
       });
-      if (out.verdict === "new") return { kind: "new" };
-      const n = out.index;
-      if (n === undefined || n < 1 || n > shown.length) {
-        args.log?.(
-          `news-desk: covered-check returned ${out.verdict} with no matching index — treating as new`,
-        );
-        return { kind: "new" };
-      }
-      const topic = shown[n - 1];
+      const topic = shown[out.index - 1];
       if (topic === undefined) return { kind: "new" };
-      return { kind: out.verdict, topic };
+      // What a column only expected is a story of its own once it happens, and so is what has happened since.
+      if (out.happened && !(out.column_happened && out.reported)) return { kind: "new" };
+      return { kind: out.reported ? "same" : "followup", topic };
     } catch (err: unknown) {
       args.log?.(`news-desk: covered-check attempt ${attempt}/2 failed: ${String(err)}`);
     }
