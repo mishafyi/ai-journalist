@@ -15,6 +15,7 @@ import { ApiError } from "@google/genai";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { z } from "zod";
 import { createGeminiLlm, createRing, createRotation, dayLedger, FREE_MODELS, GeminiDaySpent, GeminiExhausted, GeminiKeyDead, isBigBudget, SERVER_ERROR_RETRY, untilPacificMidnight } from "./gemini-llm.ts";
 import type { DayLedger } from "./gemini-llm.ts";
 import { describeError } from "./trace.ts";
@@ -414,6 +415,32 @@ async function main(): Promise<void> {
   ok("only Gemma has the small token budget, so a big prompt keeps Gemini 4 Hydrogen ahead",
     isBigBudget("gemini-4-hydrogen") && isBigBudget("gemini-3.8-flash") && !isBigBudget("gemma-4-31b-it"),
     `hydrogen=${isBigBudget("gemini-4-hydrogen")} flash=${isBigBudget("gemini-3.8-flash")} gemma=${isBigBudget("gemma-4-31b-it")}`);
+
+  // A small call has a limit of its own, for all the tries of a model together: the SDK sends a request that timed out
+  // again, and a tag waited ten minutes, twice the ring's five (2026-12-29). Then the next model is asked.
+  {
+    const real = globalThis.fetch;
+    const asked: string[] = [];
+    globalThis.fetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+      const { url, signal } = input instanceof Request ? input : new Request(String(input), init);
+      asked.push(/models\/([^:]+):/.exec(url)?.[1] ?? url);
+      if (asked.at(-1) === "hung") {
+        // A real request's open connection keeps Node running until the limit; its stand-in needs a timer.
+        const connection = setInterval(() => {}, 50);
+        return new Promise((_, reject) => { signal.addEventListener("abort", () => { clearInterval(connection); reject(signal.reason as Error); }); });
+      }
+      return Response.json({ candidates: [{ content: { role: "model", parts: [{ text: '{"tag":"cuba"}' }] } }] });
+    };
+    try {
+      const llm = createGeminiLlm({ apiKeys: ["test-key"], models: ["hung", "next"], answerWithinMs: 200 });
+      const began = Date.now();
+      const tag = await llm.completeStructured({ messages: [{ role: "user", content: "hi" }], schema: z.object({ tag: z.string() }), schemaName: "story_tags" });
+      ok("a model that hangs costs the call its limit once, and the next one answers",
+        tag.tag === "cuba" && JSON.stringify(asked) === '["hung","next"]' && Date.now() - began < 3_000, `${JSON.stringify(asked)} in ${Date.now() - began} ms`);
+    } finally {
+      globalThis.fetch = real;
+    }
+  }
 
   // The SDK's clients, one a key, for a host that sends requests this client has no words for (pictures, a raw schema).
   {
