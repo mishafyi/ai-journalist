@@ -29,9 +29,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as an article. Scraped text reaches the models without link addresses or images
   (`withoutLinks` in `text.ts`), and the content floor measures that text; the
   client still returns links, because the primary-source chase reads them.
+- Covered-check (`presets/covered.ts`, `rules/covered.md`): the model gives facts
+  (the column on the same story, whether each of the two tells of something that
+  has happened, whether they are one) and code the verdict, so that an event is
+  NEW whatever the paper wrote of what led to it; it reads the outlets' own
+  headlines too. **Breaking:** `judgeCovered` takes `reports`.
 - Covered-check (`presets/covered.ts`, `rules/covered.md`): the recent columns
-  are listed newest first with each column's age, rule 5 asks for the most
-  recent column on the story, and a FOLLOWUP of a column younger than
+  are listed newest first with each column's age, the index is the newest
+  column on the story, and a FOLLOWUP of a column younger than
   `followupCooldownMs` (`FOLLOWUP_COOLDOWN_MS`, 24 hours) files as developing
   through `onCovered` instead of writing a new column. **Breaking:** the knob
   is required, and `judgeCovered` takes `now`.

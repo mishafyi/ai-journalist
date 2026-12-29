@@ -1668,6 +1668,7 @@ export function createNewsDesk(opts: {
         const judgement = await judgeCovered({
           llm: opts.llm,
           headline: story.headline,
+          reports: story.coverage.map((c) => c.headline),
           recent: recentLedger,
           now,
           ...(log === undefined ? {} : { log }),
